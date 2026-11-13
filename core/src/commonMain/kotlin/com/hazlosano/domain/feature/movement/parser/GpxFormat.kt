@@ -2,7 +2,7 @@ package com.hazlosano.domain.feature.movement.parser
 
 import com.hazlosano.domain.feature.movement.model.Route
 import com.hazlosano.domain.feature.movement.model.WayPoint
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 
 /**
  * Reads and writes the slice of GPX 1.1 this app deals in: a named track, and the points along it.

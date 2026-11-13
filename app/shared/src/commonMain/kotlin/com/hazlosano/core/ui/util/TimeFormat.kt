@@ -1,10 +1,10 @@
 package com.hazlosano.core.ui.util
 
 import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Instant
 
 fun formatClockTime(epochMillis: Long): String {
     val local = Instant.fromEpochMilliseconds(epochMillis)
@@ -21,7 +21,7 @@ fun formatDate(epochMillis: Long): String {
     val local = Instant.fromEpochMilliseconds(epochMillis)
         .toLocalDateTime(TimeZone.currentSystemDefault())
     val dayName = shortDayName(local.dayOfWeek)
-    return "$dayName ${local.dayOfMonth}"
+    return "$dayName ${local.day}"
 }
 
 fun formatWakeDate(nightKeyEpoch: Long): String {

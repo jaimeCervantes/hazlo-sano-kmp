@@ -6,10 +6,10 @@ import com.hazlosano.domain.model.SleepSession
 import com.hazlosano.domain.repository.SleepSessionRepository
 import kotlin.math.max
 import kotlin.math.sqrt
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.minus

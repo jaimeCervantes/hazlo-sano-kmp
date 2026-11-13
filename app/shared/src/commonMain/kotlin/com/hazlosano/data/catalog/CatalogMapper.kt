@@ -3,7 +3,7 @@ package com.hazlosano.data.catalog
 import com.hazlosano.domain.model.HazloProduct
 import com.hazlosano.domain.model.PillarType
 import com.hazlosano.domain.model.PublicationKind
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 
 /**
  * De la forma del sitio a la del dominio.

@@ -1,10 +1,11 @@
 package com.hazlosano.feature.movement.presentation
 
-import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+import kotlin.time.Instant
 
 /**
  * Display labels for movement values, shared by the tracker and the session history so both screens
@@ -63,8 +64,8 @@ object MovementFormat {
 
     fun dateTime(epochMillis: Long, timeZone: TimeZone = TimeZone.currentSystemDefault()): String {
         val local = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(timeZone)
-        val month = MONTH_NAMES[local.monthNumber - 1]
-        return "${local.dayOfMonth} $month ${local.year} · ${local.hour.pad2()}:${local.minute.pad2()}"
+        val month = MONTH_NAMES[local.month.number - 1]
+        return "${local.day} $month ${local.year} · ${local.hour.pad2()}:${local.minute.pad2()}"
     }
 
     private fun Long.pad2(): String = toString().padStart(2, '0')
