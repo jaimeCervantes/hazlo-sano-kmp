@@ -9,11 +9,14 @@ Definidos en `gradle/libs.versions.toml`:
 | Herramienta | Versión |
 |---|---|
 | JDK | 17+ (probado con Temurin 21) |
-| Gradle | 9.4.1 (vía `./gradlew`, no se instala) |
-| AGP | 9.2.1 |
-| Kotlin | 2.3.21 |
-| Compose Multiplatform | 1.11.0 |
-| compileSdk / targetSdk / minSdk | 36 / 36 / 24 |
+| Gradle | 9.9.1 (vía `./gradlew`, no se instala) |
+| AGP | 9.5.1 |
+| Kotlin | 2.4.21 |
+| Compose Multiplatform | 1.12.2 |
+| compileSdk / targetSdk / minSdk | 37 / 36 / 24 |
+
+compileSdk va por delante de targetSdk porque Compose Multiplatform 1.12 no compila contra menos
+de 37; subir targetSdk cambia el comportamiento en tiempo de ejecución y es una decisión aparte.
 
 ## 1. Instalar el JDK y el Android SDK (command-line tools)
 
@@ -44,7 +47,7 @@ sdkmanager --licenses
 Luego instala los paquetes:
 
 ```powershell
-sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.1.0"
+sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;36.1.0"
 ```
 
 Verifica:

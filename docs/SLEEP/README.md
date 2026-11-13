@@ -211,7 +211,7 @@
   Solo una librería de Google Play Services:
 
   # gradle/libs.versions.toml
-  play-services-location = "21.3.0"
+  play-services-location = "21.4.0"
 
   La API de SleepSegmentEvent viene empaquetada dentro del módulo play-services-location, no en un módulo separado. Es una API relativamente nueva (lanzada
   en 2023 como parte de la Actualización de Sueño de la Activity Recognition API).

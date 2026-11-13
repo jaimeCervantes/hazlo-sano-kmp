@@ -59,7 +59,7 @@ Otros hechos verificados:
   cada componente.
 - **Las sombras del sitio no son negras**: llevan el verde del papel (`rgba(31,40,24,…)`), porque un
   negro puro sobre fondo cálido tira a gris y ensucia.
-- **Compose Multiplatform 1.11.0 trae `LocalComposeEnvironment` y `LanguageQualifier`**, así que el
+- **Compose Multiplatform trae desde 1.11.0 `LocalComposeEnvironment` y `LanguageQualifier`**, así que el
   idioma se puede cambiar en caliente sin dependencias nuevas ni reiniciar la app.
 - **No hay ningún almacén de preferencias** en el repo: ni DataStore ni multiplatform-settings. La
   base SQLDelight ya existe y funciona en los cinco targets, así que tema e idioma se guardan ahí en
