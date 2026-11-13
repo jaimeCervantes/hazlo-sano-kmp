@@ -26,6 +26,10 @@ coil = "3.6.3"
 logback = "1.6.6"
 # Material3 for Compose Multiplatform versions separately; the CMP release notes name the matching one.
 material3 = "1.12.0-alpha03"
+# Same story: the version Compose Multiplatform 1.12.2 itself resolves.
+navigationevent = "1.1.0"
+# Frozen upstream: Compose Multiplatform 1.8 stopped publishing it alongside the rest.
+materialIconsExtended = "1.7.3"
 maplibre = "11.5.1"
 maplibre-annotation = "3.0.2"
 maplibre-geojson = "6.0.1"
@@ -46,7 +50,9 @@ compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.re
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "composeMultiplatform" }
 compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "material3" }
 compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMultiplatform" }
-compose-ui-backhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "composeMultiplatform" }
+compose-uiTest = { module = "org.jetbrains.compose.ui:ui-test", version.ref = "composeMultiplatform" }
+compose-materialIconsExtended = { module = "org.jetbrains.compose.material:material-icons-extended", version.ref = "materialIconsExtended" }
+compose-navigationevent ={ module = "org.jetbrains.androidx.navigationevent:navigationevent-compose", version.ref = "navigationevent" }
 compose-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "composeMultiplatform" }
 compose-uiToolingPreview = { module = "org.jetbrains.compose.ui:ui-tooling-preview", version.ref = "composeMultiplatform" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }

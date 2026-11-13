@@ -30,8 +30,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.backhandler.BackHandler
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.hazlosano.core.ui.components.AppSettingsMenuItem
 import com.hazlosano.core.ui.components.atomic.HazloSearchField
 import com.hazlosano.core.ui.components.atomic.HazloTopAppBar
@@ -129,12 +130,6 @@ internal fun BottomTab.palette(): PillarPalette {
     )
 }
 
-/**
- * `BackHandler` sigue siendo experimental en Compose Multiplatform 1.11. Se acepta a sabiendas: la
- * alternativa era un `expect`/`actual` propio sobre el `BackHandler` de Android, que es exactamente
- * lo que esta API ya hace en comun, y que habria que borrar el dia que deje de ser experimental.
- */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun MainScreen(
     homeViewModel: HomeViewModel,
@@ -186,7 +181,10 @@ fun MainScreen(
 
     // Volver atrás deshace la capa de arriba, y sólo se ofrece cuando hay alguna: sin nada abierto,
     // el gesto vuelve a ser del sistema y sale del app, que es lo que quien lo hace espera.
-    BackHandler(enabled = layer != null) {
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = layer != null,
+    ) {
         when (layer) {
             // No para la grabación: vive en un servicio en primer plano, así que salir del tracker
             // —por el gesto o por la flecha— la deja corriendo y volver la reencuentra donde iba.

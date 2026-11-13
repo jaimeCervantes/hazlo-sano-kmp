@@ -74,7 +74,7 @@ val copySharedComposeResources = tasks.register<Copy>("copySharedComposeResource
 
 android {
     // Static dir (AGP 9 rejects Providers here); the task dependency is wired explicitly below.
-    sourceSets.getByName("main").assets.srcDir(sharedComposeAssets.get().asFile)
+    sourceSets.getByName("main").assets.directories.add(sharedComposeAssets.get().asFile.path)
 }
 
 tasks.matching { it.name == "mergeDebugAssets" || it.name == "mergeReleaseAssets" }

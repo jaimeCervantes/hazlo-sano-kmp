@@ -45,18 +45,16 @@ kotlin {
         // Compose Multiplatform 1.12 refuses to run JS tests that have Compose UI on the classpath
         // unless webpack bundles them, which only happens for an executable binary (CMP-4906).
         binaries.executable()
-        compilations.all {
-            compileTaskProvider.configure {
-                compilerOptions {
-                    freeCompilerArgs.add("-Xir-incremental-disable")
-                }
-            }
-        }
+        // Incremental JS compilation is switched off in gradle.properties (kotlin.incremental.js.ir).
     }
 
     // wasmJs omitted: SQLDelight runtime has no wasmJs artifact
 
     sourceSets {
+        // setMain, resetMain and the test dispatchers are still experimental in coroutines-test.
+        matching { it.name.endsWith("Test") }.configureEach {
+            languageSettings.optIn("kotlinx.coroutines.ExperimentalCoroutinesApi")
+        }
         commonMain.dependencies {
             implementation(projects.core)
             implementation(libs.kotlinx.coroutines.core)
@@ -71,17 +69,17 @@ kotlin {
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
             implementation(libs.compose.ui)
-            // El gesto de volver atras del sistema, en codigo comun: Compose Multiplatform
-            // lo trae desde 1.11 y no hace falta expect/actual. En los targets sin gesto
-            // propio no hace nada.
-            implementation(libs.compose.ui.backhandler)
+            // El gesto de volver atras del sistema, en codigo comun y sin expect/actual. Desde
+            // Compose Multiplatform 1.12 sustituye a ui-backhandler, que quedo obsoleto. En los
+            // targets sin gesto propio no hace nada.
+            implementation(libs.compose.navigationevent)
             implementation(libs.compose.components.resources)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.androidx.lifecycle.viewmodelCompose)
             implementation(libs.androidx.lifecycle.runtimeCompose)
             implementation(libs.coil.compose)
             implementation(libs.coil.network.ktor3)
-            implementation(compose.materialIconsExtended)
+            implementation(libs.compose.materialIconsExtended)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
@@ -114,8 +112,7 @@ kotlin {
             // Compose UI tests live here and not in commonTest: runComposeUiTest needs a real
             // toolkit to compose against, and a common test also runs on the browser target, where
             // every one of them fails. The desktop artifact is that toolkit.
-            @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
-            implementation(compose.uiTest)
+            implementation(libs.compose.uiTest)
             implementation(compose.desktop.currentOs)
         }
         jsMain.dependencies {
