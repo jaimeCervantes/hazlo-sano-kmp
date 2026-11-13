@@ -42,6 +42,9 @@ kotlin {
 
     js {
         browser()
+        // Compose Multiplatform 1.12 refuses to run JS tests that have Compose UI on the classpath
+        // unless webpack bundles them, which only happens for an executable binary (CMP-4906).
+        binaries.executable()
         compilations.all {
             compileTaskProvider.configure {
                 compilerOptions {
