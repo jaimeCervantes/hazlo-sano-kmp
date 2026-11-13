@@ -1,7 +1,7 @@
 package com.hazlosano.core.ui
 
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.v2.runComposeUiTest
 import com.hazlosano.domain.settings.LanguagePreference
 import hazlosano.app.shared.generated.resources.Res
 import hazlosano.app.shared.generated.resources.settings_theme_light

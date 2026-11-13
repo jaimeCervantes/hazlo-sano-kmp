@@ -13,7 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.v2.runComposeUiTest
 import com.hazlosano.domain.feature.movement.model.UserLocation
 import com.hazlosano.feature.movement.routes.presentation.RouteDetailUiState
 import kotlin.test.Test

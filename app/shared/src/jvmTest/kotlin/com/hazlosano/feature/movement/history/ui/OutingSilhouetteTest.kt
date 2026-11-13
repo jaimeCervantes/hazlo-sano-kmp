@@ -3,7 +3,7 @@ package com.hazlosano.feature.movement.history.ui
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.v2.runComposeUiTest
 import com.hazlosano.core.ui.theme.HazloSanoTheme
 import com.hazlosano.domain.feature.movement.model.UserLocation
 import com.hazlosano.feature.movement.history.presentation.SessionListItem

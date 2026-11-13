@@ -8,7 +8,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.v2.runComposeUiTest
 import com.hazlosano.core.ui.components.atomic.SleepSummaryCardDefaults
 import com.hazlosano.core.ui.components.sections.PillarFilterTags
 import com.hazlosano.core.ui.components.sections.PillarHighlightsTags
