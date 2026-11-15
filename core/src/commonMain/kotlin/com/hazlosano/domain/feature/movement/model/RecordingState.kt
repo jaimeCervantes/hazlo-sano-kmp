@@ -22,11 +22,17 @@ data class RecordingState(
      * phone that is not moving from a phone that is not being told anything.
      */
     val lastReadingAtMillis: Long? = null,
+    /**
+     * La ruta que sigue la salida, o `null` si no sigue ninguna. Viaja con la grabación para que una
+     * salida retomada tras morir el proceso vuelva a dibujarla: la pantalla ya no recuerda desde dónde
+     * se llegó.
+     */
+    val routeId: Long? = null,
 )
 
 /** Begins a new recording, discarding anything recorded before. */
-fun RecordingState.started(nowMillis: Long): RecordingState =
-    RecordingState(isRecording = true, startedAtMillis = nowMillis)
+fun RecordingState.started(nowMillis: Long, routeId: Long? = null): RecordingState =
+    RecordingState(isRecording = true, startedAtMillis = nowMillis, routeId = routeId)
 
 /** Adds a location to the traveled path. Locations arriving while idle are ignored. */
 fun RecordingState.recorded(location: UserLocation): RecordingState {

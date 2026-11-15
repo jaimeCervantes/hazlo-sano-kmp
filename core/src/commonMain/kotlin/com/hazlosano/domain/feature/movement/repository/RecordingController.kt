@@ -46,8 +46,9 @@ interface RecordingController {
     val recoveredSession: StateFlow<RecordingState?>
 
     /**
-     * Guarda en el historial la salida que quedó a medias si el proceso murió grabando. No hace
-     * nada si hay una grabación viva: esa no está interrumpida. Se llama al arrancar el app.
+     * Si el proceso murió grabando, retoma esa salida cuando es reciente y la guarda en el historial
+     * cuando no (ver `ResolveInterruptedRecordingUseCase`). No hace nada si hay una grabación viva:
+     * esa no está interrumpida. Se llama al arrancar el app.
      */
     suspend fun recoverInterruptedRecording()
 
