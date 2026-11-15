@@ -52,6 +52,7 @@ import com.hazlosano.domain.feature.movement.model.goneNowhereMinutes
 import com.hazlosano.feature.movement.presentation.MovementFormat
 import com.hazlosano.feature.movement.tracker.presentation.TrackerDistance
 import com.hazlosano.feature.movement.tracker.presentation.createTrackerViewModel
+import com.hazlosano.feature.movement.tracker.presentation.routeToFollow
 import com.hazlosano.feature.movement.tracker.presentation.trackerDistance
 import com.hazlosano.feature.movement.ui.MovementBottomBar
 import com.hazlosano.feature.movement.ui.MovementMap
@@ -105,17 +106,18 @@ fun TrackerScreen(
     val userLocation by viewModel.userLocation.collectAsState()
     val followedRoute by viewModel.followedRoute.collectAsState()
     val liveStats by viewModel.liveStats.collectAsState()
-    // **La ruta que se sigue la dice el destino, y nada mas.** Se elige en «Mis rutas», abriendo
-    // una y pulsando Iniciar; aqui ya no hay con que elegirla, asi que esta pantalla se limita a
-    // reflejar con que se llego.
+    val recording by viewModel.recording.collectAsState()
+    // **La ruta que se sigue la dice el destino** —se elige en «Mis rutas», abriendo una y pulsando
+    // Iniciar—, **o la salida en curso** cuando se llegó sin destino: una salida retomada tras morir
+    // el proceso sabe qué ruta sigue aunque la pantalla ya no lo recuerde. Ver `routeToFollow`.
     //
     // El `else` no sobra: volver al tracker a secas desde uno que seguia una ruta reusa la misma
     // composicion y, sin limpiar, la ruta anterior se quedaria pegada a una salida que no la sigue.
-    LaunchedEffect(followRouteId) {
-        if (followRouteId != null) viewModel.followRoute(followRouteId) else viewModel.stopFollowingRoute()
+    val routeId = routeToFollow(followRouteId, recording)
+    LaunchedEffect(routeId) {
+        if (routeId != null) viewModel.followRoute(routeId) else viewModel.stopFollowingRoute()
     }
     val routeStanding by viewModel.routeStanding.collectAsState()
-    val recording by viewModel.recording.collectAsState()
     val savedSession by viewModel.lastSavedSession.collectAsState()
     val recoveredSession by viewModel.recoveredSession.collectAsState()
     val captureTrace by viewModel.captureTrace.collectAsState()

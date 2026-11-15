@@ -76,3 +76,72 @@ y el tracker lo dice. Todavía no sigue grabando tras la muerte: lo que se grabe
 2. Slice 2: que el servicio se relance y continúe la misma salida.
 3. Slice 3: que volver al app con una grabación viva caiga en el tracker.
 4. Pendiente del usuario: la salida de `adb shell dumpsys activity exit-info com.hazlosano`.
+
+---
+
+## Slice 2 — la salida sigue grabando aunque Android mate el proceso (2026-11-14)
+
+**Objective.** Que una salida interrumpida reciente no quede partida en dos: al volver al app, o cuando
+Android relance el servicio, se sigue grabando la misma salida, con su hora de inicio, su ruta y sus
+puntos. Al detener se guarda una sola sesión.
+
+**Decisions + rationale.**
+- **Retomar o guardar lo decide el tiempo desde el último punto escrito** (`isResumableAt`): hasta
+  30 min se retoma; más, se guarda en el historial como en el slice 1. Sin puntos cuenta desde el
+  arranque. Lo decide `ResolveInterruptedRecordingUseCase` (core), con un resultado sellado.
+- **Se retoma al abrir el app, no sólo al relanzarse el servicio.** `START_STICKY` relanza desde
+  segundo plano, y en Android 12+ un servicio de ubicación arrancado así puede tener prohibido pasar a
+  primer plano. El app abierto pide `ACTION_RESUME`, que sí puede. Si el relanzamiento no puede pasar
+  a primer plano, el servicio se apaga y deja lo escrito para cuando se abra el app.
+- **El hueco se une en línea recta** (cambio sobre el criterio original de «no suma distancia»): con
+  30 min de tope, quien saca una foto trotando sigue trotando; cero metros sería más falso.
+- **La hora de inicio original se conserva**, así que el tiempo con el proceso muerto cuenta en la
+  duración: la salida siguió mientras tanto.
+- **`RecordingState.routeId`**: la grabación sabe qué ruta sigue, y el tracker la dibuja aunque se
+  llegue sin destino (`routeToFollow`). Antes esa ruta sólo vivía en la navegación.
+- **Candado de proceso** (`MovementRecordingStore.interruptedRecordingClaim`) entre el servicio
+  relanzado y el app que se abre; el servicio publica el estado dentro del candado para que el app vea
+  la grabación viva antes de decidir.
+- **El servicio inicializa la base y el localizador él mismo**: relanzado, arranca sin `MainActivity`.
+- **Sin traza de diagnóstico al retomar**: el archivo de la parte anterior murió abierto.
+
+**Files touched.**
+- `core`: `model/RecordingState.kt` (`routeId`), `model/InterruptedRecording.kt` (`resumed`,
+  `isResumableAt`), `usecase/ResolveInterruptedRecordingUseCase.kt`, `repository/RecordingController.kt`.
+- `app/shared` datos: `SessionRecording.kt` (`resume`), `InProcessRecordingController.kt`,
+  `InterruptedRecordingRecovery.kt`.
+- `app/shared` Android: `MovementRecordingService.kt` (`START_STICKY`, `ACTION_RESUME`),
+  `MovementRecordingStore.kt` (candado), `RecordingControllerFactory.android.kt`.
+- `app/shared` UI: `TrackerRoute.kt`, `TrackerScreen.kt`.
+- Pruebas: `ResolveInterruptedRecordingUseCaseTest`, `TrackerRouteTest`, `InProcessRecoveryTest`
+  (reescrita), `SessionRecordingCheckpointTest` y `GrabacionSinPerdidasTest` (ampliadas).
+
+**Key commands.**
+- `.\gradlew.bat :core:jvmTest :app:shared:jvmTest :app:shared:compileAndroidMain`
+- `.\gradlew.bat test :core:check :app:shared:check :server:test :app:desktopApp:check :app:webApp:check --continue`
+
+**Validation results.** BUILD SUCCESSFUL. Pruebas de la feature: 7 de la decisión, 4 de recuperación,
+5 de `SessionRecording` con respaldo, 3 de integración contra SQLite (incluida la salida retomada en
+un proceso nuevo que acaba en una sola sesión), 3 del controlador en proceso, 4 de la ruta del
+tracker y 4 de migración; 0 fallos. Las 12 de `RecordingState` siguen en verde.
+**El escenario `@androidTest` del relanzamiento no tiene prueba automática**: se valida en el
+teléfono.
+
+**Deviations.**
+- El hueco se cuenta en línea recta en vez de no sumar; ver decisiones.
+- `InProcessRecordingController` recibe respaldo, decisión, ubicación y reloj por constructor para
+  poder probarse; los valores por defecto son los de siempre.
+
+**Follow-ups.**
+- Si Android relanza el servicio y no le deja pasar a primer plano, la salida espera a que se abra
+  el app: un rato sin grabar, que se une en línea recta.
+- Slice 3: abrir el app con una grabación viva debería caer en el tracker.
+
+**Recap.** Una salida interrumpida reciente ya no se parte: al volver al app sigue grabándose la
+misma, con su ruta dibujada, y al detenerla queda una sola sesión. Las de más de media hora se
+guardan en el historial como en el slice 1. Falta probarlo en el teléfono.
+
+**Próximos pasos (opciones).**
+1. Probar en el teléfono (pendiente del usuario, 15 de noviembre entre 6 y 7 am).
+2. Slice 3: volver al app con una grabación viva lleva al tracker.
+3. Revisar por qué el monitor de sueño despierta al app cada pocos minutos (otro pilar).
