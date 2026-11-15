@@ -20,6 +20,10 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "com.hazlosano"
             packageVersion = "1.0.0"
+
+            windows { iconFile.set(project.file("icons/hazlo-sano.ico")) }
+            macOS { iconFile.set(project.file("icons/hazlo-sano.icns")) }
+            linux { iconFile.set(project.file("icons/hazlo-sano.png")) }
         }
     }
 }
