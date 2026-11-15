@@ -145,9 +145,14 @@ Feature: Una salida no se pierde porque el teléfono necesite memoria
     When el app ve una grabación viva
     Then sigo en el detalle de "Subida al cerro"
 
-  # ─────── Slice 4 — ahorro de batería del fabricante: descartado ───────
+  # ─────── Slice 4 — ahorro de batería del fabricante: pendiente de diagnóstico ───────
 
-  Note: el diagnóstico con `adb shell dumpsys activity exit-info com.hazlosano` del 14 de noviembre
-  mostró 16 muertes en 92 minutos, todas de Android mismo: `LOW_MEMORY` y `OTHER KILLS BY SYSTEM`
-  con `SwapUsage Pressure`. Ninguna nombra un optimizador del fabricante. Pedir la exclusión del
-  ahorro de batería no ataca esa causa, así que el slice no se construye.
+  Note: sólo se construye si un `exit-info` tomado justo después de perder una grabación nombra al
+  fabricante. El del 14 de noviembre no sirve: sus muertes son de la tarde, después del trote, y
+  todas con el app en caché (`importance=400`), no grabando (`importance=125`).
+
+  @slice-4 @future
+  Scenario: Se ofrece excluir el app del ahorro de batería
+    Given que el diagnóstico de una grabación perdida nombra al optimizador del fabricante
+    When inicio mi primera grabación
+    Then el app explica por qué y ofrece excluirlo de la optimización de batería

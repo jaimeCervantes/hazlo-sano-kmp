@@ -103,14 +103,19 @@ con una grabación viva cae en el tracker.
   pantalla, así que sobrevive a recrearla y a que Android la reconstruya tras matar el proceso. Lo
   que no se entienda al volver se descarta en vez de fallar.
 
-### Slice 4 — el ahorro de batería del fabricante no la mata: **descartado**
+### Slice 4 — el ahorro de batería del fabricante no la mata: **pendiente de diagnóstico**
 
-**Alcance original.** Sólo si el diagnóstico apuntaba al fabricante: ofrecer excluir el app de la
-optimización de batería.
+**Alcance.** Sólo si el diagnóstico apunta al fabricante: ofrecer excluir el app de la optimización
+de batería. Sin diagnóstico no se construye.
 
-**Por qué no se construye.** El diagnóstico del 14 de noviembre (`exit-info`) mostró 16 muertes en
-92 minutos, todas de Android mismo: `LOW_MEMORY` y `OTHER KILLS BY SYSTEM` con `SwapUsage Pressure`,
-sin ningún optimizador nombrado. Excluir el app del ahorro de batería no le da memoria al teléfono.
+**Lo que se sabe y lo que no.** El `exit-info` del 14 de noviembre **no sirve para decidirlo**: sus 16
+muertes van de las 18:17 a las 19:49, después del trote de las 6:30–8:30, y todas son con
+`importance=400` (app en caché, sin servicio). Dicen que con el app en segundo plano Android la mata
+por memoria; no dicen quién la mata **mientras graba** (`importance=125`), que es el caso de este
+roadmap. Hace falta un `exit-info` tomado justo después de perder una grabación.
+
+**Mientras tanto no es urgente:** con los slices 1–3, aunque el fabricante matara el servicio, la
+salida se retoma al volver al app. Este slice sólo reduciría cuántas veces pasa.
 
 **Lo que sí apareció y queda fuera de este roadmap:** el monitor de sueño
 (`SleepMonitor.getDefaultSleepSegmentRequest()`) pide eventos de clasificación que despiertan el

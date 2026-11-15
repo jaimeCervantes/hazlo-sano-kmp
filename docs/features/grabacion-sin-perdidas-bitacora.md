@@ -208,3 +208,32 @@ app lleva al tracker (3), y el ahorro de batería no era la causa (4).
 1. Prueba en el teléfono, 15 de noviembre entre 6 y 7 am (pendiente del usuario).
 2. Push y PR de `chore/upgrade-kmp-deps` y después de esta rama, cuando el usuario lo pida.
 3. Encuadrar el arreglo del monitor de sueño.
+
+---
+
+## Corrección — el slice 4 no estaba descartado (2026-11-14)
+
+**Objective.** Corregir la entrada anterior del slice 4, que lo daba por descartado con una evidencia
+que no lo sostiene. Lo señaló el usuario.
+
+**Decisions + rationale.** El slice 4 vuelve a **pendiente de diagnóstico**. El `exit-info` usado
+para descartarlo no cubre el trote (6:30–8:30; su registro más viejo es de las 18:17) y todas sus
+muertes son con el app en caché (`importance=400`), no grabando (`importance=125`). Prueba que en
+segundo plano Android la mata por memoria; no dice quién la mata mientras graba.
+
+**Files touched.** `docs/features/grabacion-sin-perdidas.md`, `features/grabacion_sin_perdidas.feature`
+(el escenario del slice 4 vuelve como `@future`).
+
+**Validation results.** No aplica: sin cambios de código; el APK `fcc8aef` no cambia.
+
+**Deviations.** La entrada «Slice 4 — descartado» queda arriba tal cual, porque la bitácora es de
+sólo añadir; esta entrada la reemplaza.
+
+**Follow-ups.** Tomar `exit-info` justo después de perder una grabación y buscar `importance=125`.
+
+**Recap.** Slices 1–3 hechos; el 4 espera a un diagnóstico tomado durante una grabación. Con 1–3,
+aunque el fabricante matara el servicio, la salida se retoma al volver al app.
+
+**Próximos pasos (opciones).**
+1. Prueba del 15 de noviembre; si se pierde algo, `exit-info` en el momento.
+2. Con ese diagnóstico, decidir el slice 4.
