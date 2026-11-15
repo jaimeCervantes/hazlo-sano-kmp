@@ -14,6 +14,17 @@ object DatabaseProvider {
         }
     }
 
+    /** La base si este target la inicializó, o `null`: la web no tiene. */
+    fun getOrNull(): HazloSanoDatabase? = database
+
+    /**
+     * Sólo para pruebas: deja el proveedor como al arrancar el proceso. Es global, y una prueba que lo
+     * inicializa cambiaría lo que ven las que corren después en la misma JVM.
+     */
+    internal fun resetForTests() {
+        database = null
+    }
+
     fun get(): HazloSanoDatabase =
         database ?: error("DatabaseProvider not initialized. Call initialize(driver) first.")
 }

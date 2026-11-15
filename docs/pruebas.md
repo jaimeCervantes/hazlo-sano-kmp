@@ -183,7 +183,7 @@ pruebas de Robolectric todavía sale en 0 %.
 .\gradlew.bat koverVerify
 ```
 - Falla si la cobertura de líneas de un módulo baja de su mínimo. También corre dentro de `check`.
-- Mínimos actuales (lo medido el 2026-11-15, redondeado hacia abajo): `core` 75 %, `app/shared` 57 %.
+- Mínimos actuales (lo medido, redondeado hacia abajo): `core` 75 %, `app/shared` 66 %.
   Están en `minBound(…)` de cada `build.gradle.kts`. **Sólo se suben**: cuando un slice deje la
   cobertura más alta, se sube el número en ese mismo cambio.
 

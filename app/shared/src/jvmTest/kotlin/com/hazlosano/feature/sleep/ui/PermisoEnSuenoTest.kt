@@ -10,6 +10,10 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import com.hazlosano.feature.catalog.presentation.PillarCatalogUiState
 import com.hazlosano.feature.pillar.presentation.PillarHighlightsUiState
 import com.hazlosano.feature.sleep.presentation.SleepUiState
+import com.hazlosano.feature.sleep.presentation.SleepViewModel
+import com.hazlosano.domain.model.SleepSession
+import com.hazlosano.domain.repository.SleepSessionRepository
+import com.hazlosano.domain.usecase.GetSleepAnalysisUseCase
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -67,6 +71,25 @@ class PermisoEnSuenoTest {
         onNodeWithTag(SleepPermissionTags.CARD).assertIsDisplayed()
         onNodeWithTag(SleepPermissionTags.ACTION).performClick()
         assertEquals(1, activated)
+    }
+
+    @Test
+    fun `el pilar de Sueno de escritorio no pide permiso`() = runComposeUiTest {
+        val repository = object : SleepSessionRepository {
+            override suspend fun getSleepSessions(from: Long, to: Long): List<SleepSession> = emptyList()
+            override suspend fun saveSleepSession(session: SleepSession) = Unit
+        }
+        setContent {
+            SleepScreen(
+                viewModel = SleepViewModel(GetSleepAnalysisUseCase(repository), repository),
+                highlights = PillarHighlightsUiState.Loading,
+                catalogState = PillarCatalogUiState.Loading,
+                onRetryCatalog = {},
+                onOpenInfo = {},
+            )
+        }
+
+        onNodeWithTag(SleepPermissionTags.CARD).assertDoesNotExist()
     }
 
     @Composable

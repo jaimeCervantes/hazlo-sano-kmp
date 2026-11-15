@@ -152,11 +152,11 @@ kover {
                 annotatedBy("*.Preview")
             }
         }
-        // Lo medido el 2026-11-15 (57.5 %; el código Android, sin ninguna prueba, en 0 %), redondeado
-        // hacia abajo: sólo se sube.
+        // Sólo se sube, redondeando hacia abajo lo medido. 2026-11-15: 57.5 % al empezar a medir (el
+        // código Android, sin ninguna prueba, en 0 %); 66.7 % tras cubrir lo de las ramas apiladas.
         verify {
             rule("Cobertura de líneas de app/shared") {
-                minBound(57)
+                minBound(66)
             }
         }
     }

@@ -84,3 +84,62 @@ pruebas.
 - Cerrar el hueco de las ramas apiladas para que pasen `changeCoverage` contra `main`.
 - Slice 2: los huecos de `core`.
 - Slice 3: Robolectric, para que Android deje de estar en 0 %.
+
+## 2026-11-15 — Cerrar el hueco de las ramas apiladas
+
+**Objective.** Que lo cambiado por `chore/upgrade-kmp-deps`, `fix/grabacion-sin-perdidas`,
+`chore/icono-launcher` y `perf/arranque-rapido` pase `changeCoverage` contra `main` antes del PR.
+
+**Decisions + rationale.**
+- **`TrackerScreen` recibe el ViewModel y el `BatteryExemption` por parámetro**, con los de siempre
+  por defecto. Así se compone entera en `jvmTest` con dobles. `TrackerScreenTest`: Iniciar con ahorro
+  de batería activo graba y muestra el diálogo; «Permitir» llama al sistema; «Ahora no» no; sin
+  ahorro no se ofrece; una salida recuperada se anuncia. Antes sólo se probaba el ViewModel.
+- **Los providers reciben la base por parámetro** (`recordingCheckpoint(database)`,
+  `batteryExemptionOffers(database)`, `resolveInterruptedRecordingUseCase(checkpoint, sessions, clock)`),
+  con `DatabaseProvider.getOrNull()` por defecto. `RecordingWiringTest` prueba el cableado sin base
+  (web) y con una base SQLite en memoria: una salida que murió hace dos horas acaba en el historial.
+- **`AppStartupTest`, prueba de humo del app entero** en la JVM: `App()` pinta Inicio y la barra de
+  pilares. Necesita `DatabaseProvider` inicializado, que es global: al principio contaminó
+  `SessionRecordingTest` (corría después en la misma JVM, empezó a escribir en esa base y falló dos
+  pruebas). Arreglo: `DatabaseProvider.resetForTests()` (interno) en un `finally`.
+- `DesktopPermissionsTest`: en escritorio ni hay ahorro de batería ni permiso de sueño.
+  `PermisoEnSuenoTest` suma el contenedor `SleepScreen`.
+
+**Files touched.**
+- shared main: `TrackerScreen.kt`, `RecordingCheckpointProvider.kt`,
+  `BatteryExemptionOffersProvider.kt`, `InterruptedRecordingRecovery.kt`, `DatabaseProvider.kt`,
+  `app/shared/build.gradle.kts` (`minBound` 57 → 66).
+- shared jvmTest (nuevos): `AppStartupTest.kt`, `data/movement/RecordingWiringTest.kt`,
+  `feature/DesktopPermissionsTest.kt`, `feature/movement/tracker/ui/TrackerScreenTest.kt`;
+  `PermisoEnSuenoTest.kt` (+1).
+- docs: `docs/pruebas.md` (mínimo de `app/shared`).
+
+**Key commands.**
+```
+.\gradlew.bat :app:shared:jvmTest --tests "*AppStartupTest*" --tests "*RecordingWiringTest*" --tests "*DesktopPermissionsTest*" --tests "*PermisoEnSuenoTest*" --tests "*TrackerScreenTest*"
+.\gradlew.bat :app:shared:jvmTest
+.\gradlew.bat changeCoverage
+.\gradlew.bat :app:shared:koverXmlReport :core:koverXmlReport
+.\gradlew.bat koverVerify
+.\gradlew.bat test :core:check :app:shared:check :server:test :app:desktopApp:check :app:webApp:check --continue
+.\gradlew.bat :app:androidApp:compileDebugKotlin
+```
+
+**Validation results.**
+- 16 pruebas nuevas, todas en verde (`AppStartupTest` 1, `RecordingWiringTest` 5,
+  `DesktopPermissionsTest` 1, `PermisoEnSuenoTest` +1, `TrackerScreenTest` 4… más las 4 ya
+  existentes de `PermisoEnSuenoTest`).
+- `changeCoverage` contra `main`: **73.6 % → 99.1 %** (329 de 332). Quedan 3 líneas de
+  `TrackerScreen`: el ViewModel por defecto y dos que corren tras la espera de 5 s del aviso.
+- `app/shared`: **57.5 % → 66.7 %**; `minBound` sube a 66. `core` sigue en 75.4 %.
+- Suite completa y compilación de Android: BUILD SUCCESSFUL.
+
+**Deviations.** Ninguna.
+
+**Follow-ups.** Los "sin medir" siguen igual (Android, iOS, web, `app/*`): slices 3–5.
+
+**Recap.** Las cuatro ramas apiladas ya cumplen la regla contra `main`, y `app/shared` ganó 9 puntos
+de cobertura, la mayor parte por componer el app entero en una prueba.
+
+**Próximos pasos (opciones).** Slice 2 (huecos de `core`) o slice 3 (Robolectric).

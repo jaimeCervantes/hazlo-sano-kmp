@@ -13,12 +13,8 @@ import kotlinx.coroutines.withContext
 private const val OFFERED_KEY = "battery_exemption_offered"
 
 /** Dónde se recuerda que ya se ofreció: la base compartida, o la memoria si no está inicializada. */
-internal fun batteryExemptionOffers(): BatteryExemptionOffers =
-    if (DatabaseProvider.isInitialized) {
-        SqlDelightBatteryExemptionOffers(DatabaseProvider.get())
-    } else {
-        InMemoryBatteryExemptionOffers()
-    }
+internal fun batteryExemptionOffers(database: HazloSanoDatabase? = DatabaseProvider.getOrNull()): BatteryExemptionOffers =
+    database?.let { SqlDelightBatteryExemptionOffers(it) } ?: InMemoryBatteryExemptionOffers()
 
 /** En la tabla de ajustes, que es clave/valor precisamente para sumar cosas así sin migración. */
 class SqlDelightBatteryExemptionOffers(database: HazloSanoDatabase) : BatteryExemptionOffers {

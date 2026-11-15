@@ -51,6 +51,7 @@ import com.hazlosano.domain.feature.movement.model.RouteStanding
 import com.hazlosano.domain.feature.movement.model.goneNowhereMinutes
 import com.hazlosano.feature.movement.presentation.MovementFormat
 import com.hazlosano.feature.movement.tracker.presentation.TrackerDistance
+import com.hazlosano.feature.movement.tracker.presentation.TrackerViewModel
 import com.hazlosano.feature.movement.tracker.presentation.createTrackerViewModel
 import com.hazlosano.feature.movement.tracker.presentation.routeToFollow
 import com.hazlosano.feature.movement.tracker.presentation.trackerDistance
@@ -103,8 +104,10 @@ fun TrackerScreen(
     /** La ruta con la que se llega, cuando se llega desde el detalle de una. */
     followRouteId: Long? = null,
     modifier: Modifier = Modifier,
+    /** Inyectables para componer la pantalla en un test con dobles; el app usa los de siempre. */
+    viewModel: TrackerViewModel = remember { createTrackerViewModel() },
+    batteryExemption: BatteryExemption = rememberBatteryExemption(),
 ) {
-    val viewModel = remember { createTrackerViewModel() }
     LocationPermissionEffect(onGranted = viewModel::startTracking)
 
     val userLocation by viewModel.userLocation.collectAsState()
@@ -126,7 +129,6 @@ fun TrackerScreen(
     val recoveredSession by viewModel.recoveredSession.collectAsState()
     val captureTrace by viewModel.captureTrace.collectAsState()
     val offerBatteryExemption by viewModel.offerBatteryExemption.collectAsState()
-    val batteryExemption = rememberBatteryExemption()
     val isRecording = recording.isRecording
 
     // The confirmation is transient: without this it would greet the user again every time they
