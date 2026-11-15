@@ -175,6 +175,7 @@ class SessionDetailViewModelTest {
             refreshSessionSummary = RefreshSessionSummaryUseCase(
                 StubMovementSessionRepository(sessions = flowOf(emptyList())),
             ),
+            traceStore = FakeTraceStore(),
             timeZone = TimeZone.UTC,
         )
 

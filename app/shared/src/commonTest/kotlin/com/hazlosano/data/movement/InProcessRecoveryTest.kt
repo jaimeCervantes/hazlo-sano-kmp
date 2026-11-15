@@ -1,5 +1,6 @@
 package com.hazlosano.data.movement
 
+import com.hazlosano.data.movement.trace.FakeTraceStore
 import com.hazlosano.domain.feature.movement.model.InterruptedRecording
 import com.hazlosano.domain.feature.movement.model.MovementSession
 import com.hazlosano.domain.feature.movement.model.UserLocation
@@ -113,6 +114,7 @@ class InProcessRecoveryTest {
         val clock = TimeProvider { nowMillis }
         return InProcessRecordingController(
             scope = backgroundScope,
+            traceStore = FakeTraceStore(),
             checkpoint = checkpoint,
             resolve = ResolveInterruptedRecordingUseCase(
                 checkpoint = checkpoint,

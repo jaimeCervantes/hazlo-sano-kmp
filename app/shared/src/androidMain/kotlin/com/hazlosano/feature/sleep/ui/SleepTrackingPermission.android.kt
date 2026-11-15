@@ -38,7 +38,7 @@ actual fun rememberSleepTrackingPermission(): SleepTrackingPermission {
     return permission
 }
 
-private class AndroidSleepTrackingPermission(private val context: Context) : SleepTrackingPermission {
+internal class AndroidSleepTrackingPermission(private val context: Context) : SleepTrackingPermission {
 
     lateinit var launcher: ManagedActivityResultLauncher<String, Boolean>
 

@@ -17,7 +17,7 @@ actual fun rememberBatteryExemption(): BatteryExemption {
     return remember(context) { AndroidBatteryExemption(context) }
 }
 
-private class AndroidBatteryExemption(private val context: Context) : BatteryExemption {
+internal class AndroidBatteryExemption(private val context: Context) : BatteryExemption {
 
     override fun isNeeded(): Boolean {
         val power = context.getSystemService(PowerManager::class.java) ?: return false

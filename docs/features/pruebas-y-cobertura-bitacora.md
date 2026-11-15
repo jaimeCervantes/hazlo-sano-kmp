@@ -143,3 +143,76 @@ pruebas.
 de cobertura, la mayor parte por componer el app entero en una prueba.
 
 **Próximos pasos (opciones).** Slice 2 (huecos de `core`) o slice 3 (Robolectric).
+
+## 2026-11-15 — Slice 3: Robolectric para el código Android
+
+**Objective.** Que el código de `androidMain` (0 % de cobertura, 670 líneas) se pruebe en la
+computadora, sin emulador, y que Kover y `changeCoverage` lo midan.
+
+**Decisions + rationale.**
+- **`withHostTest { isIncludeAndroidResources = true }`** en el target Android de `:app:shared`
+  (plugin KMP de AGP). Source set `androidHostTest`, tarea `testAndroidHostTest`, dentro de `check`.
+  Dependencias: Robolectric 4.18, `androidx.test:core-ktx` 1.7.0, `work-testing` 2.12.0, JUnit 4.
+  `robolectric.properties` con `sdk=35`: Robolectric 4.18 no tiene imagen de la 37 que compila el app.
+- **`commonTest` corre también sobre Android.** Tres clases fallaron así y no en la JVM:
+  `SessionRecording` y `SessionDetailViewModel` crean por defecto un `TraceStore` que en Android pide
+  el contexto. Las pruebas pasan ahora `FakeTraceStore()`, y `InProcessRecordingController` acepta el
+  `traceStore` por parámetro. Las pruebas ya no dependen de en qué plataforma corren.
+- **El servicio de grabación de verdad.** `Robolectric.buildService` con el mismo `Intent` sin acción
+  con el que Android lo relanza, con un respaldo escrito en la base del contexto de prueba. No hizo
+  falta tocar el servicio.
+- `AndroidBatteryExemption` y `AndroidSleepTrackingPermission` pasan de `private` a `internal` para
+  construirlos en una prueba sin componer Compose.
+- `awaitOnMainLooper`: el código escribe en `Dispatchers.Default` y publica en el hilo principal, que
+  Robolectric deja en pausa; la ayuda alterna los dos hasta ver el resultado.
+- `changeCoverage` mide ahora también `androidMain`.
+
+**Files touched.**
+- `app/shared/build.gradle.kts` (host tests, dependencias, `minBound` 66 → 69),
+  `gradle/libs.versions.toml`.
+- androidHostTest (nuevo): `RobolectricSupport.kt`, `data/movement/MovementRecordingServiceTest.kt`,
+  `data/movement/ServiceRecordingControllerTest.kt`, `data/sleep/SleepMonitorTest.kt`,
+  `feature/AndroidPermissionsTest.kt`, `resources/robolectric.properties`.
+- main: `InProcessRecordingController.kt` (`traceStore`), `BatteryExemption.android.kt`,
+  `SleepTrackingPermission.android.kt` (`internal`).
+- commonTest: `InProcessRecoveryTest.kt`, `SaveSessionAsRouteTest.kt`,
+  `SessionDetailViewModelTest.kt` (`FakeTraceStore()`).
+- build-logic: `ChangeCoveragePlugin.kt` (mide `androidMain`).
+- docs: `docs/pruebas.md` (sección de Robolectric), `AGENTS.md`, `features/pruebas_y_cobertura.feature`.
+
+**Key commands.**
+```
+.\gradlew.bat :app:shared:testAndroidHostTest
+.\gradlew.bat :app:shared:testAndroidHostTest --tests "com.hazlosano.data.*" --tests "com.hazlosano.feature.AndroidPermissionsTest"
+.\gradlew.bat :app:shared:koverXmlReport
+.\gradlew.bat changeCoverage
+.\gradlew.bat test :core:check :app:shared:check :server:test :app:desktopApp:check :app:webApp:check --continue
+.\gradlew.bat -p build-logic test --rerun
+.\gradlew.bat :app:androidApp:compileDebugKotlin
+```
+
+**Validation results.**
+- 22 pruebas nuevas de Robolectric en verde: `MovementRecordingServiceTest` 5,
+  `ServiceRecordingControllerTest` 7, `SleepMonitorTest` 3, `AndroidPermissionsTest` 7. Las 47 clases
+  de `commonTest` también pasan sobre Android.
+- Cobertura por archivo: `MovementRecordingService` 89/92, `MovementRecordingStore` 10/10,
+  `RecordingControllerFactory.android` 17/18, `SleepMonitor` 30/54,
+  `SleepTrackingPermission.android` 21/34, `BatteryExemption.android` 7/11.
+- `app/shared`: **66.7 % → 69.9 %**; `minBound` a 69.
+- `changeCoverage` contra `main`, ahora midiendo Android: **401 de 424, 94.6 %**. Sin cubrir: los
+  `remember…` que crean los permisos dentro de Compose, el caso en que Android no deja al servicio
+  relanzado pasar a primer plano, y las 3 líneas de `TrackerScreen`.
+- Suite completa (276 s, con Robolectric dentro de `check`), `build-logic` y Android: en verde.
+
+**Deviations.** Ninguna sobre el roadmap.
+
+**Follow-ups.**
+- Componer los `remember…` de Android con Compose sobre Robolectric (necesita el manifiesto de prueba
+  de Compose).
+- El caso "Android 12+ prohíbe pasar a primer plano" se prueba mejor en el emulador (slice 4).
+
+**Recap.** El código Android de la grabación y de los permisos ya tiene pruebas que corren en la
+computadora en segundos, y cuenta en la cobertura. Lo único que queda "sin medir" es iOS, web, los
+módulos de entrada y `build-logic`.
+
+**Próximos pasos (opciones).** Slice 4 (instrumentación en emulador) o slice 2 (huecos de `core`).

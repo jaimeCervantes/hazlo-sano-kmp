@@ -91,7 +91,7 @@ The pyramid, the reasons behind it and every command explained live in **`docs/p
 it before writing tests for a change.
 
 - **Every behavior change ships with tests**, in the lowest layer that can observe it: unit
-  (`core`, `app/shared/commonTest`) → Android unit with Robolectric → integration (`jvmTest`:
+  (`core`, `app/shared/commonTest`) → Android unit with Robolectric (`app/shared/androidHostTest`) → integration (`jvmTest`:
   SQLDelight, Compose) → instrumented (emulator) → E2E (UiAutomator) → performance (the physical
   phone). Most tests belong at the bottom.
 - **`.\gradlew.bat changeCoverage` must pass**: at least 80 % of the new or modified executable
@@ -100,8 +100,8 @@ it before writing tests for a change.
 - **`koverVerify` must pass** (it runs inside `check`). The per-module `minBound` only goes up: when
   a change raises a module's coverage, raise its `minBound` in the same change. Never lower it to make
   a change pass.
-- **Files listed as "sin medir"** (code Kover does not measure yet: `androidMain` until Robolectric,
-  iOS, web, the `app/*` entry modules) must be tested in their own layer, or the report must say why
+- **Files listed as "sin medir"** (code Kover does not measure: iOS, web, the `app/*` entry modules,
+  `build-logic`) must be tested in their own layer, or the report must say why
   not.
 - **Do not exclude code from coverage to make a number pass.** The only exclusions are generated code
   and `@Preview`, in the `kover { reports { filters } }` blocks.

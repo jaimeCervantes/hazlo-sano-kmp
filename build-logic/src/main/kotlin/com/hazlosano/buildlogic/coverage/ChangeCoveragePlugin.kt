@@ -37,8 +37,8 @@ class ChangeCoveragePlugin : Plugin<Project> {
                 project.providers.gradleProperty("changeCoverage.minimum").map(String::toDouble).orElse(80.0),
             )
             measuredModules.set(setOf("core", "app/shared"))
-            // Android entra cuando tenga pruebas de Robolectric (slice 3 de pruebas-y-cobertura).
-            measuredSourceSets.set(setOf("commonMain", "jvmMain"))
+            // androidMain lo miden las pruebas de Robolectric (androidHostTest). iOS y web, no.
+            measuredSourceSets.set(setOf("commonMain", "jvmMain", "androidMain"))
         }
     }
 }

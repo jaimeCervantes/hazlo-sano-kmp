@@ -32,6 +32,11 @@ kotlin {
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_11)
         }
+        // Pruebas del código Android en la computadora, con Robolectric (docs/pruebas.md). También
+        // corren aquí las de commonTest, ahora sobre el runtime de Android.
+        withHostTest {
+            isIncludeAndroidResources = true
+        }
     }
 
     listOf(
@@ -114,6 +119,13 @@ kotlin {
             implementation(libs.sqlite.jdbc)
             implementation(libs.ktor.client.okhttp)
         }
+        getByName("androidHostTest").dependencies {
+            implementation(libs.kotlin.testJunit)
+            implementation(libs.junit)
+            implementation(libs.robolectric)
+            implementation(libs.androidx.testCore)
+            implementation(libs.androidx.work.testing)
+        }
         jvmTest.dependencies {
             // Compose UI tests live here and not in commonTest: runComposeUiTest needs a real
             // toolkit to compose against, and a common test also runs on the browser target, where
@@ -153,10 +165,11 @@ kover {
             }
         }
         // Sólo se sube, redondeando hacia abajo lo medido. 2026-11-15: 57.5 % al empezar a medir (el
-        // código Android, sin ninguna prueba, en 0 %); 66.7 % tras cubrir lo de las ramas apiladas.
+        // código Android, sin ninguna prueba, en 0 %); 66.7 % tras cubrir lo de las ramas apiladas;
+        // 69.9 % con las primeras pruebas de Robolectric.
         verify {
             rule("Cobertura de líneas de app/shared") {
-                minBound(66)
+                minBound(69)
             }
         }
     }

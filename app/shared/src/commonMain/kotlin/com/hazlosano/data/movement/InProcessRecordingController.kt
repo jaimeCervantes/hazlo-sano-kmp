@@ -1,5 +1,7 @@
 package com.hazlosano.data.movement
 
+import com.hazlosano.data.movement.trace.TraceStore
+import com.hazlosano.data.movement.trace.createTraceStore
 import com.hazlosano.data.currentEpochMilliseconds
 import com.hazlosano.domain.feature.movement.model.RecordingState
 import com.hazlosano.domain.feature.movement.repository.LocationRepository
@@ -29,6 +31,7 @@ class InProcessRecordingController(
     private val resolve: ResolveInterruptedRecordingUseCase = resolveInterruptedRecordingUseCase(),
     locationRepository: LocationRepository = createLocationRepository(),
     clock: TimeProvider = TimeProvider { currentEpochMilliseconds() },
+    traceStore: TraceStore = createTraceStore(),
 ) : RecordingController {
 
     private val recording = SessionRecording(
@@ -37,6 +40,7 @@ class InProcessRecordingController(
         saveSession = SaveSessionUseCase(movementSessionRepository(), clock),
         timeProvider = clock,
         checkpoint = checkpoint,
+        traceStore = traceStore,
     )
 
     override val state: StateFlow<RecordingState> = recording.state

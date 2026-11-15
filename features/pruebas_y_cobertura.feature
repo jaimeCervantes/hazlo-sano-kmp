@@ -65,11 +65,32 @@ Feature: Cada cambio llega con sus pruebas, y se puede comprobar
     When corro koverXmlReport
     Then cada uno tiene líneas cubiertas
 
-  @slice-3 @future
-  Scenario: El código Android se prueba en la computadora
-    Given MovementRecordingService con un intent vacío, como cuando Android lo relanza
-    When lo arranco en una prueba de Robolectric
-    Then retoma la salida escrita y Kover cuenta esas líneas
+  # ─────── Slice 3 — Robolectric para el código Android ───────
+
+  Note: Robolectric simula Android dentro de la JVM. Arranca el servicio real, concede o niega
+  permisos, y deja ver la notificación o la pantalla que el app quiso abrir. No reproduce que Android
+  mate el proceso de verdad: eso es el slice 4.
+
+  @slice-3
+  Scenario Outline: El servicio de grabación, al llegarle cada orden
+    Given <antes>
+    When el servicio recibe <orden>
+    Then <resultado>
+
+    Examples:
+      | antes                                                   | orden                             | resultado                                                        |
+      | una salida de "Subida al cerro" que paró hace 2 minutos | un Intent sin acción (relanzado)  | sigue grabando con su hora de inicio, su ruta y sus 2 puntos       |
+      | una salida que paró hace 120 minutos                    | un Intent sin acción (relanzado)  | la guarda en el historial, la anuncia y se apaga                  |
+      | nada pendiente                                          | un Intent sin acción (relanzado)  | se apaga sin grabar                                               |
+      | una salida que paró hace 2 minutos                      | RESUME (el app al abrirse)        | sigue grabando en primer plano                                    |
+      | nada                                                    | START con la ruta 7, luego STOP   | graba en primer plano con la ruta 7, y al detener se apaga         |
+
+  @slice-3
+  Scenario: Lo que se mide de Android cuenta en la cobertura
+    Given las pruebas de Robolectric de app/shared
+    When corro koverXmlReport
+    Then MovementRecordingService tiene 89 de sus 92 líneas cubiertas
+    And changeCoverage ya no lista androidMain como sin medir
 
   @slice-4 @future @androidTest
   Scenario: La grabación sobrevive en un Android real a que maten el proceso

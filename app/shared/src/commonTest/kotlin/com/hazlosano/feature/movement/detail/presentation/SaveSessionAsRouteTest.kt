@@ -1,5 +1,6 @@
 package com.hazlosano.feature.movement.detail.presentation
 
+import com.hazlosano.data.movement.trace.FakeTraceStore
 import com.hazlosano.domain.feature.movement.model.MovementSession
 import com.hazlosano.domain.feature.movement.model.Route
 import com.hazlosano.domain.feature.movement.model.RouteProblem
@@ -82,6 +83,7 @@ class SaveSessionAsRouteTest {
             getSessionDetail = GetSessionDetailUseCase(sessions()),
             refreshSessionSummary = RefreshSessionSummaryUseCase(sessions()),
             saveRouteFromSession = null,
+            traceStore = FakeTraceStore(),
         )
 
         assertFalse(viewModel.canSaveAsRoute)
@@ -96,6 +98,7 @@ class SaveSessionAsRouteTest {
             getSessionDetail = GetSessionDetailUseCase(sessions),
             refreshSessionSummary = RefreshSessionSummaryUseCase(sessions),
             saveRouteFromSession = SaveRouteFromSessionUseCase(routes, sessions),
+            traceStore = FakeTraceStore(),
         )
     }
 

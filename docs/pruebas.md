@@ -29,7 +29,7 @@ Los comandos son de PowerShell en Windows, desde la raíz del repositorio. En ma
 | Capa | Qué prueba | Herramienta | Dónde corre | Tiempo | Estado |
 |---|---|---|---|---|---|
 | **Unitarias** | Reglas de negocio, casos de uso, ViewModels, lógica pura | `kotlin.test`, `kotlinx-coroutines-test` | Computadora | Segundos | ~480 pruebas (`core`, `app/shared` commonTest) |
-| **Unitarias de Android** | Código de `androidMain` (servicio, permisos) sin dispositivo | Robolectric | Computadora | Segundos | Slice 3 de `pruebas-y-cobertura` |
+| **Unitarias de Android** | Código de `androidMain` (servicio, permisos) sin dispositivo | Robolectric | Computadora | Segundos | 22 pruebas (`app/shared` androidHostTest) + las de commonTest otra vez, sobre Android |
 | **Integración** | Piezas reales juntas: SQLDelight con su base, pantallas Compose | Driver SQLite en memoria, `runComposeUiTest` | Computadora (JVM) | Segundos–minuto | ~210 pruebas (`app/shared` jvmTest) |
 | **Instrumentación** | Código Android en un Android real: muerte del proceso, SQLite de Android | `androidx.test` | Emulador de Gradle | Minutos | Slice 4 |
 | **E2E** | Lo que hace una persona: abrir, tocar, diálogos del sistema | UiAutomator | Emulador de Gradle | Minutos | Slice 5 |
@@ -103,6 +103,25 @@ Si una prueba de arriba falla y ninguna de abajo, falta una prueba abajo.
   `iosSimulatorArm64Test` (sólo en macOS)… `jvmTest` es la más rápida y la que mide Kover.
 - Las pruebas de `commonTest` corren en **todos** los targets; las de `jvmTest`, sólo en la JVM.
 
+### Las pruebas de Android en la computadora (Robolectric)
+
+```powershell
+.\gradlew.bat :app:shared:testAndroidHostTest
+.\gradlew.bat :app:shared:testAndroidHostTest --tests "com.hazlosano.data.movement.*"
+```
+- `testAndroidHostTest` corre en la JVM de la computadora las pruebas de
+  `app/shared/src/androidHostTest/` **y otra vez las de `commonTest`**, esta vez con el runtime de
+  Android. No hace falta emulador ni teléfono.
+- **Robolectric** pone debajo un Android simulado: se puede arrancar el servicio de grabación de
+  verdad, darle o quitarle permisos al app, mirar qué notificación puso o qué pantalla quiso abrir.
+- Cada clase de prueba lleva `@RunWith(RobolectricTestRunner::class)`. La versión de Android que se
+  simula está en `src/androidHostTest/resources/robolectric.properties` (`sdk=35`); una prueba puede
+  pedir otra con `@Config(sdk = [28])`.
+- Lo que Robolectric **no** reproduce: que Android mate el proceso y relance el servicio de verdad,
+  Google Play Services, lo que hace cada fabricante. Eso va a instrumentación (emulador) o al teléfono.
+- Es más lenta que `jvmTest` (arrancar el Android simulado cuesta unos segundos por clase), pero corre
+  dentro de `:app:shared:check` igual que las demás.
+
 ### Una sola clase o una sola prueba
 
 ```powershell
@@ -156,7 +175,7 @@ calidad.
 ```powershell
 .\gradlew.bat koverHtmlReport
 ```
-- Corre las pruebas que Kover mide (JVM y Android de `core` y `app/shared`) con un agente que anota
+- Corre las pruebas que Kover mide (`jvmTest` y `testAndroidHostTest` de `core` y `app/shared`) con un agente que anota
   cada línea ejecutada, y genera el reporte.
 - Ábrelo en `build/reports/kover/html/index.html` (el conjunto) o en
   `core/build/reports/kover/html/index.html` (sólo un módulo). Cada archivo se ve con sus líneas en
@@ -174,8 +193,8 @@ calidad.
 
 **Qué no se mide:** el código que generan SQLDelight y los recursos de Compose (no lo escribimos) y
 las `@Preview`. Está en el bloque `kover { reports { filters { excludes … } } }` de
-`build.gradle.kts` y `app/shared/build.gradle.kts`. Android (`androidMain`) se mide, pero sin
-pruebas de Robolectric todavía sale en 0 %.
+`build.gradle.kts` y `app/shared/build.gradle.kts`. Android (`androidMain`) se mide con las pruebas
+de Robolectric.
 
 ### El umbral de cada módulo
 
@@ -197,7 +216,7 @@ pruebas de Robolectric todavía sale en 0 %.
   menos del 80 %.
 - Antes corre `koverXmlReport` solo; no hace falta lanzarlo aparte.
 - La salida lista cada línea sin cubrir con su archivo, y aparte el código que tocaste y Kover no
-  mide (Android antes del slice 3, iOS, web, los módulos `app/*` de entrada). Ese no cuenta como
+  mide (iOS, web, los módulos `app/*` de entrada, `build-logic`). Ese no cuenta como
   cubierto ni como fallo: hay que probarlo en su capa.
 
 ```powershell
