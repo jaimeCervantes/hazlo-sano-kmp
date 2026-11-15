@@ -2,8 +2,11 @@ package com.hazlosano.data.movement
 
 import com.hazlosano.data.currentEpochMilliseconds
 import com.hazlosano.domain.feature.movement.model.RecordingState
+import com.hazlosano.domain.feature.movement.repository.LocationRepository
+import com.hazlosano.domain.feature.movement.repository.RecordingCheckpoint
 import com.hazlosano.domain.feature.movement.repository.RecordingController
-import com.hazlosano.domain.feature.movement.usecase.RecoverInterruptedRecordingUseCase
+import com.hazlosano.domain.feature.movement.usecase.InterruptedRecordingResolution
+import com.hazlosano.domain.feature.movement.usecase.ResolveInterruptedRecordingUseCase
 import com.hazlosano.domain.feature.movement.usecase.SaveSessionUseCase
 import com.hazlosano.domain.time.TimeProvider
 import kotlinx.coroutines.CoroutineScope
@@ -16,20 +19,24 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * Records in the app's own process. Used by targets without a background mechanism of their own
  * (desktop, web, iOS today), where a recording lasts as long as the app runs.
+ *
+ * [checkpoint] y [resolve] tienen que mirar el mismo respaldo: lo que se decide retomar es lo que la
+ * grabación sigue escribiendo.
  */
 class InProcessRecordingController(
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-    private val recover: RecoverInterruptedRecordingUseCase = recoverInterruptedRecordingUseCase(),
+    checkpoint: RecordingCheckpoint = recordingCheckpoint(),
+    private val resolve: ResolveInterruptedRecordingUseCase = resolveInterruptedRecordingUseCase(),
+    locationRepository: LocationRepository = createLocationRepository(),
+    clock: TimeProvider = TimeProvider { currentEpochMilliseconds() },
 ) : RecordingController {
 
     private val recording = SessionRecording(
         scope = scope,
-        locationRepository = createLocationRepository(),
-        saveSession = SaveSessionUseCase(
-            movementSessionRepository(),
-            TimeProvider { currentEpochMilliseconds() },
-        ),
-        timeProvider = TimeProvider { currentEpochMilliseconds() },
+        locationRepository = locationRepository,
+        saveSession = SaveSessionUseCase(movementSessionRepository(), clock),
+        timeProvider = clock,
+        checkpoint = checkpoint,
     )
 
     override val state: StateFlow<RecordingState> = recording.state
@@ -49,7 +56,11 @@ class InProcessRecordingController(
 
     override suspend fun recoverInterruptedRecording() {
         if (recording.state.value.isRecording) return
-        recover()?.let { _recoveredSession.value = it }
+        when (val resolution = resolve()) {
+            is InterruptedRecordingResolution.Resume -> recording.resume(resolution.recording)
+            is InterruptedRecordingResolution.Recovered -> _recoveredSession.value = resolution.session
+            InterruptedRecordingResolution.NothingPending -> Unit
+        }
     }
 
     override fun acknowledgeRecoveredSession() {

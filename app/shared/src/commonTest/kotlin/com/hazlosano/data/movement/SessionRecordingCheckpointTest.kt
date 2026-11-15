@@ -90,6 +90,31 @@ class SessionRecordingCheckpointTest {
     }
 
     @Test
+    fun `retomar sigue escribiendo sobre lo de antes en vez de empezar otra salida`() = runTest {
+        val checkpoint = ListeningCheckpoint()
+        val antes = listOf(
+            UserLocation(latitude = 19.4300, longitude = -99.13, timestamp = STARTED_AT),
+            UserLocation(latitude = 19.4310, longitude = -99.13, timestamp = STARTED_AT + 60_000L),
+        )
+        checkpoint.written = InterruptedRecording(STARTED_AT, SUBIDA_AL_CERRO, antes)
+        val locations = MutableSharedFlow<UserLocation>(extraBufferCapacity = 64)
+        val recording = recording(checkpoint, locations)
+
+        recording.resume(checkNotNull(checkpoint.load()))
+        runCurrent()
+        trotar(locations, readings = 40)
+
+        assertTrue("begin" !in checkpoint.calls, "retomar borró lo escrito al empezar de nuevo")
+        val written = checkNotNull(checkpoint.load())
+        assertEquals(antes, written.points.take(2))
+        assertEquals(recording.state.value.traveledPoints, written.points)
+        assertEquals(SUBIDA_AL_CERRO, recording.state.value.routeId)
+
+        recording.stop()
+        advanceUntilIdle()
+    }
+
+    @Test
     fun `al detener se descarta lo escrito solo despues de guardar la sesion`() = runTest {
         val checkpoint = ListeningCheckpoint()
         val locations = MutableSharedFlow<UserLocation>(extraBufferCapacity = 64)

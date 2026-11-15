@@ -4,6 +4,7 @@ import com.hazlosano.domain.feature.movement.model.RecordingState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
 
 /**
  * The recording in progress, published so the UI can observe what the foreground service records.
@@ -37,4 +38,11 @@ internal object MovementRecordingStore {
     fun publishRecoveredSession(session: RecordingState?) {
         _recoveredSession.value = session
     }
+
+    /**
+     * Quién decide qué hacer con una salida interrumpida. Tras morir el proceso, el servicio
+     * relanzado por Android y el app que se abre pueden llegar a la vez al mismo respaldo; sin esto,
+     * uno la retomaría mientras el otro la guarda, y la salida acabaría partida o repetida.
+     */
+    val interruptedRecordingClaim: Mutex = Mutex()
 }

@@ -5,8 +5,10 @@ import com.hazlosano.data.movement.trace.TraceStore
 import com.hazlosano.data.movement.trace.createTraceStore
 import com.hazlosano.domain.feature.movement.filter.LocationFilter
 import com.hazlosano.domain.feature.movement.filter.LocationFilterResult
+import com.hazlosano.domain.feature.movement.model.InterruptedRecording
 import com.hazlosano.domain.feature.movement.model.RecordingState
 import com.hazlosano.domain.feature.movement.model.UserLocation
+import com.hazlosano.domain.feature.movement.model.resumed
 import com.hazlosano.domain.feature.movement.model.elapsedAt
 import com.hazlosano.domain.feature.movement.model.observed
 import com.hazlosano.domain.feature.movement.model.recorded
@@ -93,16 +95,35 @@ class SessionRecording(
      */
     fun start(captureTrace: Boolean = false, routeId: Long? = null) {
         if (_state.value.isRecording) return
-        _lastSavedSession.value = null
-        followedRouteId = routeId
         val startedAtMillis = timeProvider.nowMillis()
-        _state.value = RecordingState().started(startedAtMillis)
-
         val sink = if (captureTrace) traceStore.openTrace(startedAtMillis) else null
+        record(
+            from = RecordingState().started(startedAtMillis, routeId),
+            firstWrite = CheckpointWrite.Begin(startedAtMillis, routeId),
+            sink = sink,
+        )
+    }
+
+    /**
+     * Sigue grabando una salida cuyo proceso murió, desde donde quedó: misma hora de inicio, misma
+     * ruta y todos sus puntos. Lo escrito no se vuelve a empezar —ya está en el [checkpoint]—, sólo se
+     * le siguen añadiendo puntos, así que al detener se guarda una sola sesión con todo.
+     *
+     * Sin traza de diagnóstico: el archivo de la parte anterior murió abierto con el proceso.
+     */
+    fun resume(interrupted: InterruptedRecording) {
+        if (_state.value.isRecording) return
+        record(from = interrupted.resumed(timeProvider.nowMillis()), firstWrite = null, sink = null)
+    }
+
+    private fun record(from: RecordingState, firstWrite: CheckpointWrite?, sink: TraceSink?) {
+        _lastSavedSession.value = null
+        followedRouteId = from.routeId
+        _state.value = from
         traceSink = sink
 
         val writes = Channel<CheckpointWrite>(Channel.UNLIMITED)
-        writes.trySend(CheckpointWrite.Begin(startedAtMillis, routeId))
+        firstWrite?.let { writes.trySend(it) }
         checkpointWrites = writes
         checkpointWriter = scope.launch {
             for (write in writes) write(write)

@@ -9,6 +9,10 @@ import android.content.Intent
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.hazlosano.data.currentEpochMilliseconds
+import com.hazlosano.data.db.DatabaseProvider
+import com.hazlosano.data.db.createSqlDriver
+import com.hazlosano.domain.feature.movement.usecase.InterruptedRecordingResolution
+import kotlinx.coroutines.sync.withLock
 import com.hazlosano.domain.feature.movement.model.RecordingState
 import com.hazlosano.domain.feature.movement.model.goneNowhereMinutes
 import com.hazlosano.domain.feature.movement.usecase.SaveSessionUseCase
@@ -33,6 +37,10 @@ class MovementRecordingService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        // Relanzado por Android tras morir el proceso, el servicio arranca sin MainActivity, que es
+        // quien inicializa esto. Las dos llamadas no hacen nada si ya estaba inicializado.
+        MovementServiceLocator.initialize(this)
+        DatabaseProvider.initialize(createSqlDriver(this))
         createNotificationChannel()
         recording = SessionRecording(
             scope = scope,
@@ -64,21 +72,62 @@ class MovementRecordingService : Service() {
                 routeId = intent.getLongExtra(EXTRA_ROUTE_ID, NO_ROUTE).takeIf { it != NO_ROUTE },
             )
             ACTION_STOP -> stop()
-            // No action means the system recreated the service on its own. Resuming what it was
-            // recording is slice 2 of grabacion-sin-perdidas; until then shut down instead of
-            // lingering as a foreground service that records nothing. What it had recorded is not
-            // lost: it was written as it went, and the app recovers it the next time it opens.
-            else -> stopIfIdle()
+            // Lo pide el app al abrirse: llegó con startForegroundService, así que tiene que pasar a
+            // primer plano ya, antes de mirar si hay algo que retomar.
+            ACTION_RESUME -> if (enterForeground()) resumeInterrupted() else stopSelf()
+            // Sin acción: Android relanzó el servicio tras matar el proceso que grababa.
+            else -> resumeInterrupted()
         }
-        // Not sticky yet: a restarted service cannot resume the session until slice 2 teaches it to
-        // read the checkpoint back.
-        return START_NOT_STICKY
+        // Sticky para que Android lo relance si mata el proceso: lo grabado está escrito, y un
+        // servicio relanzado puede seguir la misma salida. Si no hay nada que seguir, se apaga.
+        return START_STICKY
     }
 
     private fun start(captureTrace: Boolean, routeId: Long?) {
         startForeground(NOTIFICATION_ID, buildNotification(RecordingState()))
         recording.start(captureTrace, routeId)
     }
+
+    /**
+     * Sigue la salida que el proceso dejó a medias si es reciente; si no, la guarda en el historial y
+     * se apaga. Con el mismo candado que el app, que puede estar decidiendo lo mismo a la vez.
+     */
+    private fun resumeInterrupted() {
+        scope.launch {
+            MovementRecordingStore.interruptedRecordingClaim.withLock {
+                if (recording.state.value.isRecording) return@launch
+                when (val resolution = resolveInterruptedRecordingUseCase()()) {
+                    is InterruptedRecordingResolution.Resume -> {
+                        // Relanzado desde segundo plano, Android 12+ puede prohibirle pasar a primer
+                        // plano con ubicación. Entonces se apaga y deja lo escrito: el app lo retoma
+                        // en cuanto se abra, que es cuando sí se puede.
+                        if (!enterForeground()) {
+                            stopSelf()
+                            return@launch
+                        }
+                        recording.resume(resolution.recording)
+                        // Publicado aquí y no sólo por el colector: el candado se suelta al salir, y
+                        // el app tiene que ver ya que hay una grabación viva.
+                        MovementRecordingStore.publish(recording.state.value)
+                    }
+                    is InterruptedRecordingResolution.Recovered -> {
+                        MovementRecordingStore.publishRecoveredSession(resolution.session)
+                        shutDown()
+                    }
+                    InterruptedRecordingResolution.NothingPending -> shutDown()
+                }
+            }
+        }
+    }
+
+    /** Si puede ser un servicio en primer plano; repetirlo con la notificación ya puesta no cuesta. */
+    private fun enterForeground(): Boolean =
+        try {
+            startForeground(NOTIFICATION_ID, buildNotification(RecordingState()))
+            true
+        } catch (_: Exception) {
+            false
+        }
 
     private fun stop() {
         val saving = recording.stop()
@@ -92,7 +141,7 @@ class MovementRecordingService : Service() {
     }
 
     /** Never tears down a live recording: only shuts down a service that has nothing to record. */
-    private fun stopIfIdle() {
+    private fun shutDown() {
         if (recording.state.value.isRecording) return
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -134,6 +183,7 @@ class MovementRecordingService : Service() {
         private const val NOTIFICATION_ID = 2001
         private const val ACTION_START = "com.hazlosano.movement.START_RECORDING"
         private const val ACTION_STOP = "com.hazlosano.movement.STOP_RECORDING"
+        private const val ACTION_RESUME = "com.hazlosano.movement.RESUME_RECORDING"
         private const val EXTRA_CAPTURE_TRACE = "com.hazlosano.movement.CAPTURE_TRACE"
         private const val EXTRA_ROUTE_ID = "com.hazlosano.movement.ROUTE_ID"
 
@@ -150,6 +200,11 @@ class MovementRecordingService : Service() {
 
         fun stop(context: Context) {
             context.startService(intent(context, ACTION_STOP))
+        }
+
+        /** Sigue la salida que el proceso dejó a medias. Se pide con el app en primer plano. */
+        fun resume(context: Context) {
+            context.startForegroundService(intent(context, ACTION_RESUME))
         }
 
         private fun intent(context: Context, action: String): Intent =

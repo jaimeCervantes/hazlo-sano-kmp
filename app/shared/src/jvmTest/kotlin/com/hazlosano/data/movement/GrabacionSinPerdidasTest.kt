@@ -43,7 +43,7 @@ class GrabacionSinPerdidasTest {
 
         recording.start(routeId = SUBIDA_AL_CERRO)
         runCurrent()
-        trotar(locations)
+        trotar(locations, desdeLectura = 0)
         val confirmados = recording.state.value.traveledPoints
         process.cancel() // Android mata el proceso: ni stop() ni guardado.
 
@@ -55,6 +55,34 @@ class GrabacionSinPerdidasTest {
         assertTrue(confirmados.size > 100, "el trote confirmó sólo ${confirmados.size} puntos")
         assertEquals(session.distanceTraveled, recuperada?.distanceMeters)
         assertNull(checkpoint.load(), "la salida se quedó pendiente después de recuperarla")
+    }
+
+    @Test
+    fun `retomada tras morir el proceso al detener queda una sola sesion con lo de antes y lo de despues`() = runTest {
+        val checkpoint = SqlDelightRecordingCheckpoint(database, StandardTestDispatcher(testScheduler))
+        val antes = MutableSharedFlow<UserLocation>(extraBufferCapacity = READINGS)
+        val primerProceso = Job()
+        val primera = recordingIn(primerProceso, antes, checkpoint)
+        primera.start(routeId = SUBIDA_AL_CERRO)
+        runCurrent()
+        trotar(antes, desdeLectura = 0)
+        val confirmadosAntes = primera.state.value.traveledPoints
+        primerProceso.cancel() // Android mata el proceso a mitad del trote.
+
+        // Dos minutos después el app vuelve a abrirse en un proceso nuevo y la retoma.
+        val despues = MutableSharedFlow<UserLocation>(extraBufferCapacity = READINGS)
+        val segunda = recordingIn(Job(), despues, checkpoint)
+        segunda.resume(checkNotNull(checkpoint.load()))
+        runCurrent()
+        trotar(despues, desdeLectura = READINGS + 24)
+        segunda.stop()?.join()
+
+        val session = sessions.getAllSessions().first().single()
+        val guardados = sessions.getSessionPoints(session.id).first()
+        assertEquals(SUBIDA_AL_CERRO, session.routeId)
+        assertEquals(confirmadosAntes, guardados.take(confirmadosAntes.size), "se perdió lo de antes")
+        assertTrue(guardados.size > confirmadosAntes.size + 100, "no se sumó lo de después")
+        assertNull(checkpoint.load())
     }
 
     @Test
@@ -98,9 +126,12 @@ class GrabacionSinPerdidasTest {
         sessionName = DEFAULT_SESSION_NAME,
     )
 
-    /** Un trote hacia el norte: una lectura cada 5 s, 15 m más allá, con la precisión de un buen fix. */
-    private fun TestScope.trotar(locations: MutableSharedFlow<UserLocation>) {
-        repeat(READINGS) { index ->
+    /**
+     * Un trote hacia el norte: una lectura cada 5 s, 15 m más allá, con la precisión de un buen fix.
+     * [desdeLectura] sitúa el tramo en la salida, para seguir uno anterior tras un hueco.
+     */
+    private fun TestScope.trotar(locations: MutableSharedFlow<UserLocation>, desdeLectura: Int = 0) {
+        (desdeLectura until desdeLectura + READINGS).forEach { index ->
             locations.tryEmit(
                 UserLocation(
                     latitude = 19.4300 + index * 15.0 / METERS_PER_DEGREE_LATITUDE,
