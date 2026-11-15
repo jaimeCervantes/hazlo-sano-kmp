@@ -6,6 +6,7 @@ import com.hazlosano.domain.settings.AppSettingsRepository
 import com.hazlosano.domain.settings.LanguagePreference
 import com.hazlosano.domain.settings.ThemePreference
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -33,6 +34,16 @@ class SettingsViewModel(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
             initialValue = LanguagePreference.DEFAULT,
+        )
+
+    /** Los dos ajustes juntos, y [Appearance.Loading] hasta que la base haya contestado ambos. */
+    val appearance: StateFlow<Appearance> =
+        combine(repository.themePreference(), repository.languagePreference()) { theme, language ->
+            Appearance.Ready(theme, language)
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = Appearance.Loading,
         )
 
     fun chooseTheme(preference: ThemePreference) {

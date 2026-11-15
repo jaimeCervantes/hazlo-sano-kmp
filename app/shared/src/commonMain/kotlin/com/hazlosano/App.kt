@@ -21,6 +21,7 @@ import com.hazlosano.data.sleep.createSleepDataSource
 import com.hazlosano.domain.usecase.GetSleepAnalysisUseCase
 import com.hazlosano.domain.repository.SleepSessionRepository
 import com.hazlosano.domain.settings.resolvesToDark
+import com.hazlosano.feature.settings.presentation.Appearance
 import com.hazlosano.feature.settings.presentation.rememberSettingsViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -69,12 +70,14 @@ fun App() {
     }
 
     // Los dos ajustes se leen aquí arriba, que es donde el app entero puede repintarse al cambiarlos.
+    // Hasta que la base los dé no se pinta nada —se ve el fondo de la ventana, del color del modo del
+    // teléfono—, para no pintar con los del sistema y cambiar a los elegidos un instante después.
     val settingsViewModel = rememberSettingsViewModel()
-    val themePreference by settingsViewModel.themePreference.collectAsState()
-    val languagePreference by settingsViewModel.languagePreference.collectAsState()
+    val appearance by settingsViewModel.appearance.collectAsState()
+    val ready = appearance as? Appearance.Ready ?: return
 
-    HazloSanoTheme(darkTheme = themePreference.resolvesToDark(isSystemInDarkTheme())) {
-        HazloLanguage(languagePreference) {
+    HazloSanoTheme(darkTheme = ready.theme.resolvesToDark(isSystemInDarkTheme())) {
+        HazloLanguage(ready.language) {
             HazloImageLoader {
                 MainScreen(
                     homeViewModel = viewModel,

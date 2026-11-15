@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Lo que se ve antes de que Compose dibuje: el mismo fondo que pinta el app (`surfaceBackground`
+         en Color.kt). Con el tema claro del sistema que había, un teléfono en modo oscuro veía un
+         destello blanco en cada arranque. values-night lleva el oscuro. -->
+    <style name="Theme.HazloSano" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+
+    <color name="window_background">#FAF7F1</color>
+</resources>

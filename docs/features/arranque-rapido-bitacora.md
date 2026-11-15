@@ -299,3 +299,44 @@ permiso en Ajustes › Apps › Hazlo Sano › Permisos.
 monitor no arranca.
 
 **Próximos pasos (opciones).** Slice 3 (abrir sin parpadeo).
+
+## 2026-11-15 — Slice 3: abrir sin parpadeo
+
+**Objective.** Que lo primero que se vea al abrir ya tenga el color, el tema y el idioma con los que
+se va a quedar.
+
+**Decisions + rationale.**
+- **La ventana, del color del modo del teléfono.** El manifiesto usaba
+  `@android:style/Theme.Material.Light.NoActionBar`: antes de que Compose dibuje, Android pinta la
+  ventana con ese tema, así que en modo oscuro —el del usuario, que nunca eligió tema— cada arranque
+  empezaba con un destello blanco. Ahora `Theme.HazloSano` con `windowBackground` igual al
+  `surfaceBackground` del app: `#FAF7F1` en `values`, `#101410` en `values-night`.
+- **No pintar hasta saber tema e idioma.** `SettingsViewModel.appearance` combina los dos ajustes y
+  vale `Appearance.Loading` hasta que la base contesta los dos; `App` no compone nada mientras tanto y
+  se ve el fondo de la ventana. Antes se pintaba con los del sistema y se cambiaba un instante
+  después, y cambiar el idioma recrea la pantalla entera (`key(preference)` en `HazloLanguage`).
+- **Lo que no se hizo:** quien elija un tema contrario al del teléfono todavía verá la ventana del
+  color del teléfono durante lo que tarde la base. Arreglarlo pide
+  `UiModeManager.setApplicationNightMode` (Android 12+), que recrea la actividad al cambiar el tema;
+  queda como seguimiento.
+
+**Files touched.**
+- androidApp: `res/values/themes.xml`, `res/values-night/themes.xml` (nuevos), `AndroidManifest.xml`.
+- shared: `feature/settings/presentation/Appearance.kt` (nuevo), `SettingsViewModel.kt`, `App.kt`.
+- tests: `commonTest/feature/settings/presentation/AppearanceTest.kt` (nuevo).
+
+**Key commands.**
+```
+.\gradlew.bat test :core:check :app:shared:check :server:test :app:desktopApp:check :app:webApp:check --continue
+```
+
+**Validation results.** `AppearanceTest` 2/2; suite completa BUILD SUCCESSFUL.
+
+**Deviations.** Ninguna.
+
+**Follow-ups.** `setApplicationNightMode` para temas elegidos contrarios al del teléfono.
+
+**Recap.** El arranque ya no pasa por blanco en modo oscuro, y la primera pantalla sale con el tema y
+el idioma elegidos.
+
+**Próximos pasos (opciones).** Comprobar en el teléfono los slices 2 y 3.
