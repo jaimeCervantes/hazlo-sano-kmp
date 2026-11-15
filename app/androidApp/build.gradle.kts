@@ -29,6 +29,25 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+        }
+        // El app como saldría a Play —R8, no depurable— pero firmada con la llave de debug: así se
+        // instala encima del APK de debug sin desinstalar, que borraría el historial. Sirve para
+        // medir el arranque real y para encontrar aquí, y no al publicar, lo que R8 rompa.
+        // `profileable` (src/benchmark/AndroidManifest.xml) deja medirla por USB; no envía nada.
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
+    }
 }
 
 dependencies {
@@ -77,13 +96,17 @@ android {
     sourceSets.getByName("main").assets.directories.add(sharedComposeAssets.get().asFile.path)
 }
 
-tasks.matching { it.name == "mergeDebugAssets" || it.name == "mergeReleaseAssets" }
+// Release y benchmark corren además "lint vital", que también lee esos assets.
+tasks.matching {
+    it.name in setOf("mergeDebugAssets", "mergeReleaseAssets", "mergeBenchmarkAssets") ||
+        it.name.startsWith("lintVital") || it.name.endsWith("LintVitalReportModel")
+}
     .configureEach { dependsOn(copySharedComposeResources) }
 
-// ─────────────── Archivar cada APK de debug, y subirlo a Drive ───────────────
+// ─────────────── Archivar cada APK de debug y benchmark, y subirlo a Drive ───────────────
 
 /**
- * Guarda el APK de debug con un nombre que diga de dónde salió, y lo sube si hay a dónde.
+ * Guarda el APK de debug (o de benchmark) con un nombre que diga de dónde salió, y lo sube si hay a dónde.
  *
  * **El nombre es el trabajo de verdad.** Gradle escribe siempre `androidApp-debug.apk` y lo
  * sobrescribe, y `versionName` lleva fijo en «1.0» desde el primer día, así que dos APK cualesquiera
@@ -101,7 +124,7 @@ tasks.matching { it.name == "mergeDebugAssets" || it.name == "mergeReleaseAssets
  * Nunca rompe la compilación: sin `rclone`, sin configuración o sin red, avisa y sigue. Este módulo
  * se compila en la validación de siempre, y un respaldo que tumba el build deja de usarse.
  */
-abstract class ArchiveDebugApk : DefaultTask() {
+abstract class ArchiveApk : DefaultTask() {
 
     companion object {
         /** Dónde se guarda la copia local. Por defecto fuera del repositorio: son 68 MB cada una. */
@@ -120,6 +143,10 @@ abstract class ArchiveDebugApk : DefaultTask() {
     @get:Input
     abstract val archiveDir: Property<String>
 
+    /** `""` para debug, `"-benchmark"` para la variante optimizada: que el nombre diga cuál es. */
+    @get:Input
+    abstract val variantSuffix: Property<String>
+
     @get:Input
     @get:Optional
     abstract val rcloneRemote: Property<String>
@@ -131,7 +158,7 @@ abstract class ArchiveDebugApk : DefaultTask() {
     fun archive() {
         val stamp = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
         val dirty = if (workingTreeIsDirty()) "-sucio" else ""
-        val name = "hazlosano-${versionName.get()}-$stamp-${shortCommit()}$dirty.apk"
+        val name = "hazlosano-${versionName.get()}-$stamp-${shortCommit()}$dirty${variantSuffix.get()}.apk"
 
         val target = File(archiveDir.get()).apply { mkdirs() }.resolve(name)
         apk.get().asFile.copyTo(target, overwrite = true)
@@ -181,20 +208,27 @@ abstract class ArchiveDebugApk : DefaultTask() {
     }
 }
 
-val archiveDebugApk = tasks.register<ArchiveDebugApk>("archiveDebugApk") {
-    description = "Archiva el APK de debug con fecha y commit, y lo sube con rclone si hay destino."
-    group = "distribution"
+fun registerArchiveApk(variant: String, suffix: String): TaskProvider<ArchiveApk> {
+    val capitalized = variant.replaceFirstChar { it.uppercase() }
+    val archive = tasks.register<ArchiveApk>("archive${capitalized}Apk") {
+        description = "Archiva el APK de $variant con fecha y commit, y lo sube con rclone si hay destino."
+        group = "distribution"
 
-    apk.set(layout.buildDirectory.file("outputs/apk/debug/androidApp-debug.apk"))
-    versionName.set(android.defaultConfig.versionName ?: "sin-version")
-    archiveDir.set(
-        providers.gradleProperty(ArchiveDebugApk.PROP_ARCHIVE_DIR)
-            .orElse(providers.systemProperty("user.home").map { "$it/HazloSano-apks" }),
-    )
-    rcloneRemote.set(providers.gradleProperty(ArchiveDebugApk.PROP_RCLONE_REMOTE))
+        apk.set(layout.buildDirectory.file("outputs/apk/$variant/androidApp-$variant.apk"))
+        versionName.set(android.defaultConfig.versionName ?: "sin-version")
+        variantSuffix.set(suffix)
+        archiveDir.set(
+            providers.gradleProperty(ArchiveApk.PROP_ARCHIVE_DIR)
+                .orElse(providers.systemProperty("user.home").map { "$it/HazloSano-apks" }),
+        )
+        rcloneRemote.set(providers.gradleProperty(ArchiveApk.PROP_RCLONE_REMOTE))
 
-    // `finalizedBy` corre aunque `assembleDebug` falle, y entonces no hay APK que archivar.
-    onlyIf { apk.get().asFile.exists() }
+        // `finalizedBy` corre aunque el assemble falle, y entonces no hay APK que archivar.
+        onlyIf { apk.get().asFile.exists() }
+    }
+    tasks.matching { it.name == "assemble$capitalized" }.configureEach { finalizedBy(archive) }
+    return archive
 }
 
-tasks.matching { it.name == "assembleDebug" }.configureEach { finalizedBy(archiveDebugApk) }
+registerArchiveApk("debug", suffix = "")
+registerArchiveApk("benchmark", suffix = "-benchmark")
