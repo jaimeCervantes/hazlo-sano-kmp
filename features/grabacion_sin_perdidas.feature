@@ -145,14 +145,31 @@ Feature: Una salida no se pierde porque el teléfono necesite memoria
     When el app ve una grabación viva
     Then sigo en el detalle de "Subida al cerro"
 
-  # ─────── Slice 4 — ahorro de batería del fabricante: pendiente de diagnóstico ───────
+  # ─────── Slice 4 — que el ahorro de batería no corte la grabación ───────
 
-  Note: sólo se construye si un `exit-info` tomado justo después de perder una grabación nombra al
-  fabricante. El del 14 de noviembre no sirve: sus muertes son de la tarde, después del trote, y
-  todas con el app en caché (`importance=400`), no grabando (`importance=125`).
+  Note: se construye sin esperar al diagnóstico, por decisión del usuario: prefiere reducir cuántas
+  veces se corta aunque no se sepa todavía si el fabricante es quien la corta. El `exit-info` del 14
+  de noviembre no lo decide: sus muertes son de la tarde y con el app en caché, no grabando.
 
-  @slice-4 @future
-  Scenario: Se ofrece excluir el app del ahorro de batería
-    Given que el diagnóstico de una grabación perdida nombra al optimizador del fabricante
-    When inicio mi primera grabación
-    Then el app explica por qué y ofrece excluirlo de la optimización de batería
+  Note: se ofrece una sola vez y la grabación no lo espera: ya está grabando cuando aparece.
+
+  @slice-4
+  Scenario Outline: Ofrecer, una vez, que el sistema no corte la grabación
+    Given que el sistema <estado> la batería de Hazlo Sano
+    And que <antes>
+    When pulso Iniciar
+    Then la salida empieza a grabarse
+    And el app <ofrece>
+
+    Examples:
+      | estado              | antes                        | ofrece                                          |
+      | optimiza            | nunca se me ofreció          | explica por qué y ofrece excluirlo del ahorro    |
+      | ya no optimiza      | nunca se me ofreció          | no ofrece nada                                   |
+      | optimiza            | ya contesté «Ahora no»       | no vuelve a ofrecerlo                            |
+
+  @slice-4 @androidTest
+  # Instrumentado: el diálogo es del sistema, no del app.
+  Scenario: Permitir lleva al diálogo del sistema
+    Given que el app me ofrece excluirlo del ahorro de batería
+    When pulso «Permitir»
+    Then el sistema me pregunta si Hazlo Sano puede ejecutarse en segundo plano

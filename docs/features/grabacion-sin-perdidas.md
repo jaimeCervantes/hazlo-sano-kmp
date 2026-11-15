@@ -103,10 +103,22 @@ con una grabación viva cae en el tracker.
   pantalla, así que sobrevive a recrearla y a que Android la reconstruya tras matar el proceso. Lo
   que no se entienda al volver se descarta en vez de fallar.
 
-### Slice 4 — el ahorro de batería del fabricante no la mata: **pendiente de diagnóstico**
+### Slice 4 — el ahorro de batería del fabricante no la mata
 
-**Alcance.** Sólo si el diagnóstico apunta al fabricante: ofrecer excluir el app de la optimización
-de batería. Sin diagnóstico no se construye.
+**Alcance.** Al pulsar Iniciar, si el sistema todavía optimiza la batería del app y nunca se le ha
+ofrecido, explicar por qué y ofrecer excluirlo. **Se construye sin esperar al diagnóstico**, por
+decisión del usuario: prefiere reducir cuántas veces se corta aunque la causa no esté confirmada.
+
+**Decisiones.**
+- **Una sola vez**, recordada en la tabla clave/valor de ajustes (sin migración). Se marca al
+  enseñarlo, no al contestar: «Ahora no» también es una respuesta.
+- **No bloquea**: la salida ya está grabando cuando aparece el diálogo.
+- **Diálogo directo del sistema** (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`), con la lista
+  general de optimización como respaldo en fabricantes que no lo tienen. Necesita el permiso
+  `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, que **Google Play revisa al publicar**: lo admite para apps
+  cuya función principal se rompe sin él. Si algún día se publica y Play lo objeta, el cambio es usar
+  sólo la lista general, que no necesita permiso.
+- Sólo Android: en los demás targets nunca hace falta.
 
 **Lo que se sabe y lo que no.** El `exit-info` del 14 de noviembre **no sirve para decidirlo**: sus 16
 muertes van de las 18:17 a las 19:49, después del trote de las 6:30–8:30, y todas son con
