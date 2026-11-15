@@ -1,0 +1,51 @@
+-- La salida en curso, escrita mientras se graba para que sobreviva a que el proceso muera.
+-- Android mata el proceso cuando otra app pide memoria aunque haya servicio en primer plano, y hasta
+-- aqui todo lo grabado vivia solo en memoria. Ver RecoverInterruptedRecordingUseCase.
+--
+-- Una sola salida a la vez: la fila de RecordingCheckpointEntity tiene id fijo 0, y empezar otra
+-- borra la anterior. Los puntos no llevan clave hacia ella por lo mismo: solo hay una.
+
+CREATE TABLE IF NOT EXISTS RecordingCheckpointEntity (
+    id INTEGER PRIMARY KEY CHECK (id = 0),
+    startedAt INTEGER NOT NULL,         -- epoch millis
+    routeId INTEGER
+);
+
+-- Las mismas columnas que MovementPointEntity, y nulables por lo mismo: una altitud ausente no es el
+-- nivel del mar. seq es el orden en que el filtro los confirmo.
+CREATE TABLE IF NOT EXISTS RecordingCheckpointPointEntity (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    latitude REAL NOT NULL,
+    longitude REAL NOT NULL,
+    altitude REAL,
+    accuracy REAL NOT NULL,
+    verticalAccuracy REAL,
+    bearing REAL NOT NULL,
+    timestamp INTEGER NOT NULL
+);
+
+replaceCheckpoint:
+INSERT OR REPLACE INTO RecordingCheckpointEntity(id, startedAt, routeId)
+VALUES (0, ?, ?);
+
+insertCheckpointPoint:
+INSERT INTO RecordingCheckpointPointEntity(
+    latitude, longitude, altitude, accuracy, verticalAccuracy, bearing, timestamp
+)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+selectCheckpoint:
+SELECT startedAt, routeId
+FROM RecordingCheckpointEntity
+WHERE id = 0;
+
+selectCheckpointPoints:
+SELECT *
+FROM RecordingCheckpointPointEntity
+ORDER BY seq ASC;
+
+deleteCheckpoint:
+DELETE FROM RecordingCheckpointEntity;
+
+deleteCheckpointPoints:
+DELETE FROM RecordingCheckpointPointEntity;

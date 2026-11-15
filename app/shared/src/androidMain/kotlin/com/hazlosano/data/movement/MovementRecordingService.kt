@@ -42,6 +42,7 @@ class MovementRecordingService : Service() {
                 TimeProvider { currentEpochMilliseconds() },
             ),
             timeProvider = TimeProvider { currentEpochMilliseconds() },
+            checkpoint = recordingCheckpoint(),
         )
 
         scope.launch {
@@ -63,13 +64,14 @@ class MovementRecordingService : Service() {
                 routeId = intent.getLongExtra(EXTRA_ROUTE_ID, NO_ROUTE).takeIf { it != NO_ROUTE },
             )
             ACTION_STOP -> stop()
-            // No action means the system recreated the service on its own. Whatever it was
-            // recording is gone — nothing is persisted to resume from — so shut down instead of
-            // lingering as a foreground service that records nothing.
+            // No action means the system recreated the service on its own. Resuming what it was
+            // recording is slice 2 of grabacion-sin-perdidas; until then shut down instead of
+            // lingering as a foreground service that records nothing. What it had recorded is not
+            // lost: it was written as it went, and the app recovers it the next time it opens.
             else -> stopIfIdle()
         }
-        // Not sticky for the same reason: being restarted without the session cannot restore it.
-        // Surviving a process kill needs the in-progress recording to be persisted first.
+        // Not sticky yet: a restarted service cannot resume the session until slice 2 teaches it to
+        // read the checkpoint back.
         return START_NOT_STICKY
     }
 

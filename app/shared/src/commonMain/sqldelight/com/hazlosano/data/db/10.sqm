@@ -1,0 +1,21 @@
+-- Version 10 -> 11.
+--
+-- La salida en curso se escribe mientras se graba, para que no se pierda si Android mata el proceso.
+-- Dos tablas nuevas y nada existente cambia. Ver RecordingCheckpoint.sq.
+
+CREATE TABLE IF NOT EXISTS RecordingCheckpointEntity (
+    id INTEGER PRIMARY KEY CHECK (id = 0),
+    startedAt INTEGER NOT NULL,
+    routeId INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS RecordingCheckpointPointEntity (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    latitude REAL NOT NULL,
+    longitude REAL NOT NULL,
+    altitude REAL,
+    accuracy REAL NOT NULL,
+    verticalAccuracy REAL,
+    bearing REAL NOT NULL,
+    timestamp INTEGER NOT NULL
+);

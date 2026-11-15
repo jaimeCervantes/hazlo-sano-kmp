@@ -6,16 +6,20 @@ import com.hazlosano.data.movement.trace.createTraceStore
 import com.hazlosano.domain.feature.movement.filter.LocationFilter
 import com.hazlosano.domain.feature.movement.filter.LocationFilterResult
 import com.hazlosano.domain.feature.movement.model.RecordingState
+import com.hazlosano.domain.feature.movement.model.UserLocation
 import com.hazlosano.domain.feature.movement.model.elapsedAt
 import com.hazlosano.domain.feature.movement.model.observed
 import com.hazlosano.domain.feature.movement.model.recorded
 import com.hazlosano.domain.feature.movement.model.started
 import com.hazlosano.domain.feature.movement.model.stopped
 import com.hazlosano.domain.feature.movement.repository.LocationRepository
+import com.hazlosano.domain.feature.movement.repository.RecordingCheckpoint
 import com.hazlosano.domain.feature.movement.usecase.SaveSessionUseCase
 import com.hazlosano.domain.time.TimeProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -27,6 +31,15 @@ import kotlinx.coroutines.launch
 /** How often the elapsed time is refreshed for the UI; the value itself comes from the clock. */
 private const val TICK_MILLIS = 1_000L
 
+/** El nombre con que se guarda una salida, detenida a mano o recuperada tras una interrupción. */
+internal const val DEFAULT_SESSION_NAME = "Sesión de movimiento"
+
+/** Lo que el escritor de la salida en curso tiene pendiente, en el orden en que pasó. */
+private sealed interface CheckpointWrite {
+    data class Begin(val startedAtMillis: Long, val routeId: Long?) : CheckpointWrite
+    data class Append(val point: UserLocation) : CheckpointWrite
+}
+
 /**
  * Records a session: collects locations, keeps the [RecordingState] up to date and persists the
  * session when it stops. Runs wherever it is hosted — in the Android foreground service, or in
@@ -37,8 +50,9 @@ class SessionRecording(
     private val locationRepository: LocationRepository,
     private val saveSession: SaveSessionUseCase,
     private val timeProvider: TimeProvider,
-    private val sessionName: String = "Sesión de movimiento",
+    private val sessionName: String = DEFAULT_SESSION_NAME,
     private val traceStore: TraceStore = createTraceStore(),
+    private val checkpoint: RecordingCheckpoint = recordingCheckpoint(),
 ) {
     private val _state = MutableStateFlow(RecordingState())
     val state: StateFlow<RecordingState> = _state.asStateFlow()
@@ -49,6 +63,16 @@ class SessionRecording(
     private var locationJob: Job? = null
     private var tickJob: Job? = null
     private var traceSink: TraceSink? = null
+
+    /**
+     * Lo que va camino del [checkpoint], y quien lo escribe.
+     *
+     * **Un solo escritor, en orden.** Un punto cada uno o dos segundos durante horas, en un teléfono
+     * lento: lanzar una escritura por punto podría reordenarlas, y esperar a cada una frenaría la
+     * grabación. La cola no se llena nunca porque lo que entra son puntos ya confirmados.
+     */
+    private var checkpointWrites: Channel<CheckpointWrite>? = null
+    private var checkpointWriter: Job? = null
 
     /**
      * Owned by the collecting job and closed out by [stop]. Like [state], it assumes the recording
@@ -77,6 +101,13 @@ class SessionRecording(
         val sink = if (captureTrace) traceStore.openTrace(startedAtMillis) else null
         traceSink = sink
 
+        val writes = Channel<CheckpointWrite>(Channel.UNLIMITED)
+        writes.trySend(CheckpointWrite.Begin(startedAtMillis, routeId))
+        checkpointWrites = writes
+        checkpointWriter = scope.launch {
+            for (write in writes) write(write)
+        }
+
         // Started fresh, so a session begins without any memory of the previous one instead of
         // inheriting its estimate. It is read again in stop(), to close out the departure the
         // filter may still be holding.
@@ -101,7 +132,10 @@ class SessionRecording(
                     // journey. Normally one; the whole held departure when this reading is the one
                     // that confirmed it.
                     is LocationFilterResult.Accepted -> {
-                        outcome.locations.forEach { _state.value = _state.value.recorded(it) }
+                        outcome.locations.forEach {
+                            _state.value = _state.value.recorded(it)
+                            writes.trySend(CheckpointWrite.Append(it))
+                        }
                     }
                     // Noise, a jump, a fix too vague to be worth metres, or a departure that has
                     // not held up yet: the path does not grow.
@@ -130,6 +164,12 @@ class SessionRecording(
         tickJob = null
         val sink = traceSink
         traceSink = null
+        // Cerrar la cola deja al escritor terminar lo que tenía y salir. Lo que el filtro suelte
+        // ahora no se escribe: va directo a la sesión.
+        checkpointWrites?.close()
+        checkpointWrites = null
+        val writer = checkpointWriter
+        checkpointWriter = null
 
         // The departure the filter was still holding is judged now rather than dropped: someone who
         // presses stop while still walking would otherwise lose the end of their outing.
@@ -142,11 +182,18 @@ class SessionRecording(
         // A finished session belongs to the history, not to the tracker: clear it so the screen
         // stops drawing a route that is no longer being recorded.
         _state.value = RecordingState()
-        if (finished.traveledPoints.isEmpty() && sink == null) return null
+        if (finished.traveledPoints.isEmpty() && sink == null) {
+            return scope.launch {
+                withContext(NonCancellable) { discardCheckpoint(writer) }
+            }
+        }
 
         return scope.launch {
             // The write must survive the host being torn down right after stopping.
             withContext(NonCancellable) {
+                // El respaldo termina lo que tenía antes de guardar: las dos escrituras van a la
+                // misma base, y sin esperar se cruzarían.
+                writer?.join()
                 if (finished.traveledPoints.isNotEmpty()) {
                     // No statistics are computed here: everything the route shows is derived when
                     // the session is opened, so writing it now would only freeze it at today's
@@ -163,7 +210,39 @@ class SessionRecording(
                 // Closed last, and with the session's first stored point, so the detail can find
                 // the trace that belongs to it.
                 sink?.finish(finished.traveledPoints.firstOrNull()?.timestamp)
+                // Sólo con la sesión ya guardada: descartarla antes dejaría una ventana en la que,
+                // si el proceso muere, la salida no está en ningún sitio.
+                discardCheckpoint(writer)
             }
+        }
+    }
+
+    /** Espera a que el escritor termine, para que ningún punto rezagado reaparezca tras borrar. */
+    private suspend fun discardCheckpoint(writer: Job?) {
+        writer?.join()
+        guarded { checkpoint.clear() }
+    }
+
+    private suspend fun write(write: CheckpointWrite) {
+        guarded {
+            when (write) {
+                is CheckpointWrite.Begin -> checkpoint.begin(write.startedAtMillis, write.routeId)
+                is CheckpointWrite.Append -> checkpoint.append(write.point)
+            }
+        }
+    }
+
+    /**
+     * **El respaldo nunca rompe la grabación.** Si la base falla, la salida sigue grabándose en
+     * memoria como antes de que existiera el respaldo; lo único que se pierde es la red de seguridad.
+     */
+    private suspend fun guarded(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Sin a quién avisar desde aquí: la pantalla no puede hacer nada con esto.
         }
     }
 
