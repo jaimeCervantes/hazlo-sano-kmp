@@ -237,3 +237,52 @@ aunque el fabricante matara el servicio, la salida se retoma al volver al app.
 **Próximos pasos (opciones).**
 1. Prueba del 15 de noviembre; si se pierde algo, `exit-info` en el momento.
 2. Con ese diagnóstico, decidir el slice 4.
+
+---
+
+## Slice 4 — que el ahorro de batería no corte la grabación (2026-11-14)
+
+**Objective.** Ofrecer, una vez, excluir el app de la optimización de batería, para reducir cuántas
+veces se corta una grabación. Construido sin esperar al diagnóstico, por decisión del usuario.
+
+**Decisions + rationale.**
+- **Al pulsar Iniciar, si hace falta y nunca se ofreció.** La plataforma dice en el momento si el
+  sistema aún optimiza el app (`PowerManager.isIgnoringBatteryOptimizations`); se pregunta en el
+  momento y no se recuerda, porque la persona puede cambiarlo en ajustes.
+- **No bloquea**: la salida ya graba cuando aparece el diálogo.
+- **Una sola vez**, en la tabla clave/valor de ajustes (`battery_exemption_offered`, sin migración),
+  tras un contrato propio en `core` (`BatteryExemptionOffers`) en vez de ensanchar
+  `AppSettingsRepository`, que es de ajustes que la persona elige.
+- **Diálogo directo del sistema** con respaldo a la lista general; permiso
+  `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, que Google Play revisa al publicar (anotado en el manifiesto
+  y en `BatteryExemption.android.kt`).
+
+**Files touched.**
+- `core`: `repository/BatteryExemptionOffers.kt`.
+- `app/shared`: `data/movement/BatteryExemptionOffersProvider.kt`,
+  `tracker/ui/BatteryExemption.kt` (+ `actual` en android, ios, js, jvm), `TrackerViewModel.kt`,
+  `TrackerViewModelFactory.kt`, `TrackerScreen.kt`, `strings.xml` (es/en).
+- `app/androidApp`: `AndroidManifest.xml`.
+- Pruebas: `BatteryExemptionOfferTest`, `SqlDelightBatteryExemptionOffersTest`.
+
+**Key commands.**
+- `.\gradlew.bat :app:shared:compileTestKotlinJvm --rerun` (la compilación incremental falló una vez
+  con `DirtyData.dirtyLookupSymbols`; no era del código)
+- `.\gradlew.bat test :core:check :app:shared:check :server:test :app:desktopApp:check :app:webApp:check --continue`
+
+**Validation results.** BUILD SUCCESSFUL. `BatteryExemptionOfferTest` 3/3,
+`SqlDelightBatteryExemptionOffersTest` 1/1; `TrackerViewModelTest` 11/11 sigue en verde. El diálogo
+del sistema no tiene prueba automática (`@androidTest`).
+
+**Deviations.** Construido sin el diagnóstico que el roadmap pedía; el usuario lo decidió sabiendo
+que la causa no está confirmada.
+
+**Follow-ups.** Si se publica en Play y el permiso se objeta, usar sólo la lista general.
+
+**Recap.** Roadmap completo: lo grabado no se pierde (1), la salida se retoma (2), volver al app
+lleva al tracker (3) y se ofrece una vez que el ahorro de batería no la corte (4).
+
+**Próximos pasos (opciones).**
+1. Prueba del 15 de noviembre entre 6 y 7 am; si algo se corta, `exit-info` en el momento.
+2. Push y PR cuando el usuario lo pida (primero `chore/upgrade-kmp-deps`).
+3. Encuadrar el arreglo del monitor de sueño, que despierta el app cada pocos minutos.

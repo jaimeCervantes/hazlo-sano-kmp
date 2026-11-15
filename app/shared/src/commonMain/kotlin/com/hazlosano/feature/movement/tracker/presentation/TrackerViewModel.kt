@@ -9,6 +9,8 @@ import com.hazlosano.domain.feature.movement.model.SessionStats
 import com.hazlosano.domain.feature.movement.model.isMoving
 import com.hazlosano.domain.feature.movement.model.UserLocation
 import com.hazlosano.domain.feature.movement.model.Route
+import com.hazlosano.data.movement.InMemoryBatteryExemptionOffers
+import com.hazlosano.domain.feature.movement.repository.BatteryExemptionOffers
 import com.hazlosano.domain.feature.movement.repository.LocationRepository
 import com.hazlosano.domain.feature.movement.repository.RecordingController
 import com.hazlosano.domain.feature.movement.repository.RouteRepository
@@ -34,7 +36,16 @@ class TrackerViewModel(
     private val locationRepository: LocationRepository,
     private val recordingController: RecordingController,
     private val routes: RouteRepository,
+    private val batteryExemptionOffers: BatteryExemptionOffers = InMemoryBatteryExemptionOffers(),
 ) : ViewModel() {
+
+    private val _offerBatteryExemption = MutableStateFlow(false)
+
+    /**
+     * Si toca ofrecer que el sistema no corte la grabación para ahorrar batería. Se ofrece al iniciar
+     * la primera salida en que hace falta, y nunca más: ver [BatteryExemptionOffers].
+     */
+    val offerBatteryExemption: StateFlow<Boolean> = _offerBatteryExemption.asStateFlow()
 
     private val stats = CalculateStatsUseCase()
 
@@ -154,11 +165,27 @@ class TrackerViewModel(
         _routeStanding.value = RouteStanding.Unknown
     }
 
-    fun startRecording() {
+    /**
+     * [batteryExemptionNeeded] lo dice la plataforma en el momento: si el sistema todavía puede cortar
+     * la grabación para ahorrar batería. **La grabación arranca igual**: el ofrecimiento llega
+     * después y no la condiciona.
+     */
+    fun startRecording(batteryExemptionNeeded: Boolean = false) {
         recordingController.startRecording(
             captureTrace = _captureTrace.value,
             routeId = _followedRoute.value?.id,
         )
+        if (!batteryExemptionNeeded) return
+        viewModelScope.launch {
+            if (batteryExemptionOffers.wasOffered()) return@launch
+            // Se marca al enseñarlo y no al contestar: «ahora no» también es una respuesta.
+            batteryExemptionOffers.markOffered()
+            _offerBatteryExemption.value = true
+        }
+    }
+
+    fun dismissBatteryExemption() {
+        _offerBatteryExemption.value = false
     }
 
     fun stopRecording() {

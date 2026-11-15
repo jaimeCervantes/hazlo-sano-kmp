@@ -61,6 +61,10 @@ import hazlosano.app.shared.generated.resources.movement_metric_distance
 import hazlosano.app.shared.generated.resources.movement_metric_moving_time
 import hazlosano.app.shared.generated.resources.movement_metric_pace
 import hazlosano.app.shared.generated.resources.movement_metric_duration
+import hazlosano.app.shared.generated.resources.tracker_battery_allow
+import hazlosano.app.shared.generated.resources.tracker_battery_body
+import hazlosano.app.shared.generated.resources.tracker_battery_later
+import hazlosano.app.shared.generated.resources.tracker_battery_title
 import hazlosano.app.shared.generated.resources.tracker_session_recovered
 import hazlosano.app.shared.generated.resources.tracker_session_saved
 import com.hazlosano.domain.feature.movement.model.RecordingState
@@ -121,6 +125,8 @@ fun TrackerScreen(
     val savedSession by viewModel.lastSavedSession.collectAsState()
     val recoveredSession by viewModel.recoveredSession.collectAsState()
     val captureTrace by viewModel.captureTrace.collectAsState()
+    val offerBatteryExemption by viewModel.offerBatteryExemption.collectAsState()
+    val batteryExemption = rememberBatteryExemption()
     val isRecording = recording.isRecording
 
     // The confirmation is transient: without this it would greet the user again every time they
@@ -186,10 +192,39 @@ fun TrackerScreen(
         }
         SessionControls(
             isRecording = isRecording,
-            onStart = viewModel::startRecording,
+            onStart = { viewModel.startRecording(batteryExemptionNeeded = batteryExemption.isNeeded()) },
             onStop = viewModel::stopRecording,
         )
     }
+
+    if (offerBatteryExemption) {
+        BatteryExemptionDialog(
+            onAllow = {
+                viewModel.dismissBatteryExemption()
+                batteryExemption.request()
+            },
+            onLater = viewModel::dismissBatteryExemption,
+        )
+    }
+}
+
+/**
+ * Por qué conviene que el sistema no corte la grabación, dicho una vez. La salida ya está grabando
+ * cuando aparece: contestar que no sólo deja las cosas como estaban.
+ */
+@Composable
+private fun BatteryExemptionDialog(onAllow: () -> Unit, onLater: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onLater,
+        title = { Text(stringResource(Res.string.tracker_battery_title)) },
+        text = { Text(stringResource(Res.string.tracker_battery_body)) },
+        confirmButton = {
+            TextButton(onClick = onAllow) { Text(stringResource(Res.string.tracker_battery_allow)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onLater) { Text(stringResource(Res.string.tracker_battery_later)) }
+        },
+    )
 }
 
 /**
