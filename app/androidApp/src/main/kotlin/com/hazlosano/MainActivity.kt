@@ -15,7 +15,11 @@ import android.content.DialogInterface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.hazlosano.core.startup.FirstFrameSignal
+import com.hazlosano.core.startup.ReportFirstFrame
 import com.hazlosano.data.db.DatabaseProvider
+import kotlinx.coroutines.launch
 import com.hazlosano.data.db.createSqlDriver
 import com.hazlosano.data.movement.MovementServiceLocator
 import com.hazlosano.data.sleep.SleepMonitor
@@ -40,20 +44,28 @@ class MainActivity : ComponentActivity() {
         MovementServiceLocator.initialize(this)
         DatabaseProvider.initialize(createSqlDriver(this))
 
+        val firstFrame = FirstFrameSignal()
+        setContent {
+            App()
+            ReportFirstFrame(firstFrame)
+        }
+
+        // Nada de esto hace falta para ver Inicio: se deja para cuando ya está pintado.
+        lifecycleScope.launch {
+            firstFrame.awaitDrawn()
+            startSleepMonitoring()
+        }
+    }
+
+    private fun startSleepMonitoring() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION)
             == PackageManager.PERMISSION_GRANTED
         ) {
             SleepMonitor.start(this)
+        } else if (shouldShowRequestPermissionRationale(Manifest.permission.ACTIVITY_RECOGNITION)) {
+            showPreRationale()
         } else {
-            if (shouldShowRequestPermissionRationale(Manifest.permission.ACTIVITY_RECOGNITION)) {
-                showPreRationale()
-            } else {
-                requestPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
-            }
-        }
-
-        setContent {
-            App()
+            requestPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
         }
     }
 

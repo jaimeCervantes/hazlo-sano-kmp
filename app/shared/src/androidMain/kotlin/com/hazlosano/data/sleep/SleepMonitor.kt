@@ -31,10 +31,11 @@ object SleepMonitor {
 
     val isStarted: Boolean get() = started
 
+    /** No bloquea a quien llama: programar WorkManager y registrar Play Services van en [scope]. */
     fun start(context: Context) {
         val ctx = context.applicationContext
-        schedulePeriodicRefresh(ctx)
         scope.launch {
+            schedulePeriodicRefresh(ctx)
             mutex.withLock {
                 try {
                     val intent = Intent(ctx, SleepReceiver::class.java)
