@@ -37,4 +37,19 @@ interface RecordingController {
 
     /** Drops the confirmation once the screen has shown it. */
     fun acknowledgeSavedSession()
+
+    /**
+     * La salida que el proceso dejó a medias y se acaba de guardar al recuperarla, para que la
+     * pantalla lo cuente, o `null` si no hay nada que contar. Aparte de [lastSavedSession] porque
+     * decir «sesión guardada» de algo que nadie detuvo sería mentir sobre lo que pasó.
+     */
+    val recoveredSession: StateFlow<RecordingState?>
+
+    /**
+     * Guarda en el historial la salida que quedó a medias si el proceso murió grabando. No hace
+     * nada si hay una grabación viva: esa no está interrumpida. Se llama al arrancar el app.
+     */
+    suspend fun recoverInterruptedRecording()
+
+    fun acknowledgeRecoveredSession()
 }

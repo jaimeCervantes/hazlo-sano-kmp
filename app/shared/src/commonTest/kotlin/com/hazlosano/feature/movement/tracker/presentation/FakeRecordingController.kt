@@ -47,6 +47,22 @@ internal class FakeRecordingController : RecordingController {
         _lastSavedSession.value = null
     }
 
+    private val _recoveredSession = MutableStateFlow<RecordingState?>(null)
+    override val recoveredSession: StateFlow<RecordingState?> = _recoveredSession.asStateFlow()
+
+    /** Lo que se recuperará la próxima vez que se pida, como si el proceso hubiera muerto grabando. */
+    var interrupted: RecordingState? = null
+
+    override suspend fun recoverInterruptedRecording() {
+        if (_state.value.isRecording) return
+        interrupted?.let { _recoveredSession.value = it }
+        interrupted = null
+    }
+
+    override fun acknowledgeRecoveredSession() {
+        _recoveredSession.value = null
+    }
+
     /** Simulates what the service records while the screen is elsewhere. */
     fun publish(state: RecordingState) {
         _state.value = state

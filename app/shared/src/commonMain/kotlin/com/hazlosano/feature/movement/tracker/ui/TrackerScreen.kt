@@ -60,7 +60,10 @@ import hazlosano.app.shared.generated.resources.movement_metric_distance
 import hazlosano.app.shared.generated.resources.movement_metric_moving_time
 import hazlosano.app.shared.generated.resources.movement_metric_pace
 import hazlosano.app.shared.generated.resources.movement_metric_duration
+import hazlosano.app.shared.generated.resources.tracker_session_recovered
 import hazlosano.app.shared.generated.resources.tracker_session_saved
+import com.hazlosano.domain.feature.movement.model.RecordingState
+import org.jetbrains.compose.resources.StringResource
 import hazlosano.app.shared.generated.resources.tracker_start
 import hazlosano.app.shared.generated.resources.tracker_stop
 import hazlosano.app.shared.generated.resources.tracker_title
@@ -114,6 +117,7 @@ fun TrackerScreen(
     val routeStanding by viewModel.routeStanding.collectAsState()
     val recording by viewModel.recording.collectAsState()
     val savedSession by viewModel.lastSavedSession.collectAsState()
+    val recoveredSession by viewModel.recoveredSession.collectAsState()
     val captureTrace by viewModel.captureTrace.collectAsState()
     val isRecording = recording.isRecording
 
@@ -123,6 +127,12 @@ fun TrackerScreen(
         if (savedSession != null) {
             delay(SAVED_CONFIRMATION_MILLIS)
             viewModel.acknowledgeSavedSession()
+        }
+    }
+    LaunchedEffect(recoveredSession) {
+        if (recoveredSession != null) {
+            delay(SAVED_CONFIRMATION_MILLIS)
+            viewModel.acknowledgeRecoveredSession()
         }
     }
 
@@ -158,17 +168,10 @@ fun TrackerScreen(
         }
 
         savedSession?.let { saved ->
-            Text(
-                text = stringResource(
-                    Res.string.tracker_session_saved,
-                    MovementFormat.distance(saved.distanceMeters),
-                    MovementFormat.duration(saved.elapsedSeconds),
-                ),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = HazloSpaces.gutter),
-                textAlign = TextAlign.Center,
-            )
+            SessionConfirmation(Res.string.tracker_session_saved, saved)
+        }
+        recoveredSession?.let { recovered ->
+            SessionConfirmation(Res.string.tracker_session_recovered, recovered)
         }
         // Igual que el interruptor de la traza: la ruta pertenece a la salida que se va a empezar,
         // y ofrecer cambiarla a mitad de una grabacion seria ofrecer algo que no se puede hacer.
@@ -292,6 +295,22 @@ private fun GoneNowhereNotice(minutes: Long, modifier: Modifier = Modifier) {
             modifier = Modifier.padding(horizontal = HazloSpaces.md, vertical = HazloSpaces.sm),
         )
     }
+}
+
+/** Una salida que acaba de llegar al historial, con su distancia y duración. */
+@Composable
+private fun SessionConfirmation(message: StringResource, session: RecordingState) {
+    Text(
+        text = stringResource(
+            message,
+            MovementFormat.distance(session.distanceMeters),
+            MovementFormat.duration(session.elapsedSeconds),
+        ),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = HazloSpaces.gutter),
+        textAlign = TextAlign.Center,
+    )
 }
 
 @Composable

@@ -196,4 +196,18 @@ class TrackerViewModelTest {
         // The recording collects its own locations in the service; the screen only draws them.
         assertEquals(0, viewModel.recording.value.traveledPoints.size)
     }
+
+    @Test
+    fun `el tracker cuenta la salida recuperada hasta que la ha dicho`() = runTest {
+        val controller = FakeRecordingController()
+        val recuperada = RecordingState(distanceMeters = 2_340.0, elapsedSeconds = 1_120)
+        controller.interrupted = recuperada
+        val viewModel = buildViewModel(controller = controller)
+
+        controller.recoverInterruptedRecording()
+
+        assertEquals(recuperada, viewModel.recoveredSession.value)
+        viewModel.acknowledgeRecoveredSession()
+        assertNull(viewModel.recoveredSession.value)
+    }
 }

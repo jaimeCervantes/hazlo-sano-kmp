@@ -27,6 +27,21 @@ private class ServiceRecordingController(
     override fun acknowledgeSavedSession() {
         MovementRecordingStore.publishSavedSession(null)
     }
+
+    override val recoveredSession: StateFlow<RecordingState?> = MovementRecordingStore.recoveredSession
+
+    /**
+     * El servicio vive en el mismo proceso que el app, así que el store dice la verdad: si no está
+     * grabando, el proceso que grababa ya murió y lo escrito es de una salida interrumpida.
+     */
+    override suspend fun recoverInterruptedRecording() {
+        if (MovementRecordingStore.state.value.isRecording) return
+        recoverInterruptedRecordingUseCase()()?.let(MovementRecordingStore::publishRecoveredSession)
+    }
+
+    override fun acknowledgeRecoveredSession() {
+        MovementRecordingStore.publishRecoveredSession(null)
+    }
 }
 
 actual fun createRecordingController(): RecordingController =

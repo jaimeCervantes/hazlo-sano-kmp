@@ -54,6 +54,9 @@ class TrackerViewModel(
     val recording: StateFlow<RecordingState> = recordingController.state
     val lastSavedSession: StateFlow<RecordingState?> = recordingController.lastSavedSession
 
+    /** La salida que el proceso dejó a medias y se guardó al volver a abrir el app. */
+    val recoveredSession: StateFlow<RecordingState?> = recordingController.recoveredSession
+
     /**
      * Las cifras de la salida en curso.
      *
@@ -164,6 +167,10 @@ class TrackerViewModel(
 
     fun acknowledgeSavedSession() {
         recordingController.acknowledgeSavedSession()
+    }
+
+    fun acknowledgeRecoveredSession() {
+        recordingController.acknowledgeRecoveredSession()
     }
 
     private companion object {

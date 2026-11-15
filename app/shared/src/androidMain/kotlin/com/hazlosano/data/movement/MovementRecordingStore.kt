@@ -28,4 +28,13 @@ internal object MovementRecordingStore {
     fun publishSavedSession(session: RecordingState?) {
         _lastSavedSession.value = session
     }
+
+    private val _recoveredSession = MutableStateFlow<RecordingState?>(null)
+
+    /** La salida interrumpida que se guardó al arrancar, hasta que la pantalla la haya contado. */
+    val recoveredSession: StateFlow<RecordingState?> = _recoveredSession.asStateFlow()
+
+    fun publishRecoveredSession(session: RecordingState?) {
+        _recoveredSession.value = session
+    }
 }

@@ -14,6 +14,7 @@ import com.hazlosano.domain.usecase.GetHomeContentUseCase
 import com.hazlosano.feature.main.ui.MainScreen
 import com.hazlosano.feature.home.presentation.HomeViewModel
 import com.hazlosano.feature.sleep.presentation.SleepViewModel
+import com.hazlosano.data.movement.createRecordingController
 import com.hazlosano.data.repository.MockHomeRepository
 import com.hazlosano.data.sleep.SleepSessionRepositoryImpl
 import com.hazlosano.data.sleep.createSleepDataSource
@@ -47,6 +48,12 @@ fun App() {
     val sleepState by sleepViewModel.uiState.collectAsState()
 
     val scope = rememberCoroutineScope()
+
+    // Si el proceso murió grabando una salida, se guarda ahora hasta donde llegó. Al arrancar y no
+    // al abrir el tracker, para que el historial la tenga aunque no se pase por él.
+    LaunchedEffect(Unit) {
+        createRecordingController().recoverInterruptedRecording()
+    }
 
     // El catálogo ya no se siembra aquí: cada pestaña de pilar lo pide al sitio cuando se abre, y
     // guarda lo leído para poder abrirse sin red la próxima vez.
