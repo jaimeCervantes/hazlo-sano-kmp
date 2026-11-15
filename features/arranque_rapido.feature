@@ -130,6 +130,7 @@ Feature: El app abre rápido en un teléfono lento
       | claro   | español |
       | sistema | sistema |
 
+  # Descartado: medido, Inicio se pinta completo de una vez.
   @slice-4 @future
   Scenario: Lo que tarda en llegar se reserva con un skeleton
     Given una sección de Inicio cuyos datos tardan en leerse

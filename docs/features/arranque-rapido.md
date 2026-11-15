@@ -62,15 +62,17 @@ Se pide al entrar a Sueño, que es donde se entiende para qué es, y no en cada 
 
 La primera pantalla sale ya con el tema y el idioma elegidos.
 
-### Slice 4 — skeletons donde la medición muestre esperas
+### Slice 4 — skeletons donde la medición muestre esperas (descartado)
 
-Sólo en las pantallas donde el slice 1 encuentre una espera real que se vea.
+Sólo en las pantallas donde el slice 1 encuentre una espera real que se vea. **Descartado:** medido,
+Inicio se pinta completo de una vez y el resumen de sueño ya tenía su hueco mientras carga.
 
 ### Slice 5 — perfil de arranque (baseline profile)
 
 Que Android precompile desde la instalación lo que se usa al abrir y en las pantallas principales.
 
-Los slices 2–5 se reordenan o se descartan según lo que mida el slice 1.
+Los slices 2–5 se reordenaron según lo medido: el 5 se hizo antes que el 2 y el 3, y el 4 se descartó.
+Resultados en `arranque-rapido-bitacora.md`.
 
 ## Fuera de alcance
 

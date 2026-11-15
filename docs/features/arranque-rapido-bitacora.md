@@ -340,3 +340,41 @@ se va a quedar.
 el idioma elegidos.
 
 **Próximos pasos (opciones).** Comprobar en el teléfono los slices 2 y 3.
+
+## 2026-11-15 — Slices 2 y 3: comprobación en el teléfono
+
+**Objective.** Lo que las pruebas en la computadora no alcanzan: la ventana antes de que dibuje
+el app, el diálogo del sistema y que conceder arranque el monitor.
+
+**Key commands.**
+```
+adb shell svc power stayon usb                     # pantalla encendida durante la prueba; al final: false
+adb shell am force-stop com.hazlosano
+adb shell am start -n com.hazlosano/.MainActivity
+adb exec-out screencap -p > captura.png            # justo tras abrir y a los 3 s
+adb shell input tap <x> <y>                        # pestaña Sueño, «Activar», «Permitir»
+adb shell pm revoke com.hazlosano android.permission.ACTIVITY_RECOGNITION
+adb shell dumpsys package com.hazlosano | Select-String "ACTIVITY_RECOGNITION: granted"
+adb logcat -d -s SleepMonitor
+```
+
+**Validation results** (APK `benchmark` `b8a37c8`, Android 15, modo oscuro, tema "sistema"):
+- **Primer instante tras abrir:** la pantalla de inicio del sistema con el ícono sobre `#101410`. Sin
+  destello blanco.
+- **Con el permiso concedido:** Inicio completo sin diálogo; Sueño sin tarjeta.
+- **Con el permiso quitado (`pm revoke`):** el app abre **sin** diálogo (antes salía uno); Sueño
+  enseña la tarjeta arriba con «Activar»; tocarlo abre el diálogo del sistema; «Permitir» quita la
+  tarjeta y el log dice `Sleep monitoring started successfully`. El permiso quedó concedido otra vez,
+  como estaba.
+- `logcat -b crash` vacío.
+
+**Deviations.** El estado bloqueado («Abrir ajustes») no se probó en el teléfono: hace falta negar el
+permiso dos veces, y desbloquearlo después exige ir a Ajustes a mano. Lo cubre `PermisoEnSuenoTest`.
+
+**Recap.** Los slices 1, 2, 3 y 5 están hechos y comprobados en el teléfono; el 4 (skeletons) queda
+descartado porque Inicio se pinta completo de una vez.
+
+**Próximos pasos (opciones).**
+- `setApplicationNightMode` para quien elija un tema contrario al del teléfono.
+- Push y PR de las ramas apiladas (`chore/upgrade-kmp-deps` → `fix/grabacion-sin-perdidas` →
+  `chore/icono-launcher` → `perf/arranque-rapido`), cuando el usuario lo pida.
