@@ -78,3 +78,47 @@ roadmap: los tiempos medidos en el teléfono.
 - Conectar el teléfono y medir los tres casos (pendiente del usuario).
 - Según lo medido: slice 2 (permiso en Sueño), 3 (tema sin parpadeo), 4 (skeletons) o 5 (perfil de
   arranque).
+
+## 2026-11-15 — Slice 1: medición en el teléfono
+
+**Objective.** Los tiempos que el slice 1 dejó pendientes, para decidir el resto del roadmap.
+
+**Decisions + rationale.**
+- El teléfono (Android 15, modelo `A40`) no reporta `TotalTime` (`LaunchState: UNKNOWN`) ni la línea
+  `Displayed` en el log, así que se usa `WaitTime` de `am start -S -W`. Cinco arranques en frío por
+  versión, con 3 s de espera y vuelta al inicio entre cada uno; se compara la mediana.
+- `hazlosano-tracker` resultó estar instalado como **release** (no depurable), y Hazlo Sano como debug.
+
+**Validation results.**
+
+| Versión | Corridas (ms) | Mediana |
+|---|---|---|
+| Hazlo Sano debug (`a288041`) | 6567, 5852, 4242, 4243, 4403 | **4403 ms** |
+| hazlosano-tracker release | 535, 531, 442, 339, 410 | **442 ms** |
+| Hazlo Sano benchmark (`23b067a`) | 1429, 642, 650, 552, 518 | **642 ms** |
+
+Antes, el usuario midió la misma versión debug en 3700, 3027 y 3020 ms: con el teléfono en otro
+estado, el orden de magnitud es el mismo.
+
+- El APK `benchmark` se instaló encima del de debug con `adb install -r`, sin desinstalar: Inicio
+  abre, el resumen de sueño conserva sus datos y el log no tiene errores (`logcat -b crash` vacío).
+- La primera corrida de `benchmark` (1429 ms) es la primera tras instalar, antes de que ART compile
+  nada; sin perfil de arranque así será también la primera apertura de quien lo instale.
+
+**Deviations.** La versión debug medida es la anterior al slice 1 (`a288041`); la mejora de diferir
+el monitor de sueño no se aisló, y frente a R8 + no depurable no cambia la conclusión.
+
+**Follow-ups.**
+- Falta recorrer el app con `benchmark` (pilares, tracker con mapa y grabación, importar ruta,
+  Ajustes) por si R8 rompió algo que sólo se ve en uso.
+
+**Recap.** La lentitud era casi toda el tipo de APK: debug tarda ~7 veces más que `benchmark` en el
+mismo teléfono (4.4 s frente a 0.64 s). `benchmark` queda a ~200 ms del tracker, que tiene muchas menos
+pantallas y librerías.
+
+**Próximos pasos (opciones).**
+- Usar `benchmark` en el día a día y la de debug sólo para depurar.
+- Slice 5 (perfil de arranque) para que también la primera apertura tras instalar sea rápida, y
+  recortar los ~200 ms restantes.
+- Slices 2 y 3 (permiso en Sueño, tema sin parpadeo) por comodidad más que por velocidad.
+- Slice 4 (skeletons) se descarta salvo que aparezca una espera visible: Inicio se pinta completo.
