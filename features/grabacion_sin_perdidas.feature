@@ -32,7 +32,7 @@ Feature: Una salida no se pierde porque el teléfono necesite memoria
   Scenario: Al volver a abrir el app, la salida interrumpida se guarda hasta donde llegó
     Given una salida interrumpida que empezó a las 07:00:00 siguiendo "Subida al cerro"
     And su último punto escrito es de las 07:18:40, tras 2.340 m recorridos en 120 puntos
-    When abro el app y no hay ninguna grabación en curso
+    When abro el app a las 09:00, sin ninguna grabación en curso
     Then el historial tiene una sesión nueva:
       | campo     | valor           |
       | ruta      | Subida al cerro |
@@ -68,13 +68,49 @@ Feature: Una salida no se pierde porque el teléfono necesite memoria
 
   # ─────── Slice 2 — sigue grabando aunque Android mate el proceso ───────
 
-  @slice-2 @future @androidTest
+  Note: lo que decide entre retomar y guardar es cuánto hace del último punto escrito. Media hora
+  cubre de sobra una foto, un video o un mensaje; más que eso ya no es la misma salida, sino una
+  olvidada, y se guarda en el historial como en el slice 1.
+
+  Note: el hueco mientras el proceso estuvo muerto se cuenta en línea recta, del último punto al
+  primero tras retomar. Con media hora como tope es lo más cercano a lo que de verdad se recorrió:
+  quien saca una foto trotando sigue trotando.
+
+  @slice-2
+  Scenario Outline: Retomar o guardar según cuánto hace del último punto
+    Given una salida interrumpida siguiendo "Subida al cerro" con <puntos> puntos
+    And su último punto escrito es de hace <minutos> minutos
+    When el app vuelve a arrancar sin ninguna grabación en curso
+    Then la salida <desenlace>
+
+    Examples:
+      | puntos | minutos | desenlace                          | reason                                   |
+      | 120    | 2       | sigue grabando con sus 120 puntos  | una foto o un video                      |
+      | 120    | 30      | sigue grabando con sus 120 puntos  | el borde todavía cuenta como la misma    |
+      | 120    | 31      | se guarda en el historial          | ya no es la misma salida                 |
+      | 0      | 2       | sigue grabando sin puntos          | murió antes de confirmar el primero      |
+      | 0      | 31      | se descarta sin crear sesión       | ni salida ni sesión que guardar          |
+
+  @slice-2
+  Scenario: Retomada, al detener se guarda una sola sesión con lo de antes y lo de después
+    Given que grababa "Subida al cerro" desde las 07:00:00 cuando Android mató el proceso
+    And el app la retomó dos minutos después
+    When sigo trotando y detengo la grabación
+    Then el historial tiene una sola sesión nueva
+    And empieza a las 07:00:00, sigue "Subida al cerro" y tiene los puntos de antes y de después
+
+  @slice-2
+  Scenario: El tracker vuelve a dibujar la ruta de la salida retomada
+    Given que se retomó una salida que sigue "Subida al cerro"
+    When abro el tracker sin haber llegado desde la ruta
+    Then el tracker dibuja "Subida al cerro" debajo del recorrido
+
+  @slice-2 @androidTest
   # Instrumentado: necesita que el sistema relance de verdad un servicio START_STICKY.
-  Scenario: Android relanza el servicio y la salida continúa
+  Scenario: Android relanza el servicio sin que se abra el app
     Given que grababa "Subida al cerro" con 120 puntos cuando Android mató el proceso
-    When Android vuelve a levantar el servicio
+    When Android vuelve a levantar el servicio por su cuenta
     Then la salida sigue grabando con la misma hora de inicio y los 120 puntos de antes
-    And al detener se guarda una sola sesión con lo de antes y lo de después
 
   # ─────── Slice 3 — volver al app es volver al tracker ───────
 

@@ -67,8 +67,24 @@ escrito —mismos puntos, misma hora de inicio, misma ruta— y sigue grabando. 
 tracker enseña **una sola salida continua**, no dos. La recuperación del slice 1 queda para cuando
 Android no levanta el servicio.
 
-**Criterios.** Tras una muerte con relanzamiento, la sesión guardada al detener tiene los puntos de
-antes y después; la ruta GPX vuelve a dibujarse en el tracker; el hueco sin señal no suma distancia.
+**Decisiones (al empezarlo).**
+- **Retomar o guardar lo decide el tiempo desde el último punto escrito**: hasta 30 min se retoma,
+  más se guarda en el historial como en el slice 1. Media hora cubre una foto, un video o un mensaje;
+  más ya es una salida olvidada, y retomarla sumaría la espera.
+- **Se retoma en cuanto el app vuelve a abrirse**, además de cuando Android relanza el servicio. El
+  relanzamiento por `START_STICKY` llega desde segundo plano, y en Android 12+ un servicio de
+  ubicación arrancado así puede tener prohibido pasar a primer plano; abrir el app sí lo permite. Si
+  el relanzamiento no puede pasar a primer plano, se apaga y deja lo escrito para cuando se abra.
+- **El hueco se cuenta en línea recta.** *Cambia el criterio original* («el hueco no suma
+  distancia»): con media hora de tope, quien saca una foto trotando sigue trotando, y la recta es lo
+  más cercano a lo que recorrió. Cero metros sería más falso que la recta.
+- **El servicio relanzado inicializa la base él mismo**: arranca sin `MainActivity`.
+- **Un candado de proceso** entre el servicio relanzado y el app que se abre, para que la misma
+  salida no se retome y se recupere a la vez.
+
+**Criterios.** Tras una muerte, la sesión guardada al detener tiene los puntos de antes y después y
+la hora de inicio original; la ruta GPX vuelve a dibujarse en el tracker; una interrupción de más de
+30 min se guarda en vez de retomarse.
 
 ### Slice 3 — volver al app es volver al tracker
 
