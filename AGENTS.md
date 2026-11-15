@@ -85,6 +85,27 @@ before starting the matching kind of task; that reading is mandatory, not option
 - Add or update tests for behavior changes.
 - If a feature crosses modules, test the common logic in `core` first, then `shared`, and add module-specific tests only where integration behavior matters.
 
+## Testing and coverage (mandatory)
+
+The pyramid, the reasons behind it and every command explained live in **`docs/pruebas.md`**. Read
+it before writing tests for a change.
+
+- **Every behavior change ships with tests**, in the lowest layer that can observe it: unit
+  (`core`, `app/shared/commonTest`) → Android unit with Robolectric → integration (`jvmTest`:
+  SQLDelight, Compose) → instrumented (emulator) → E2E (UiAutomator) → performance (the physical
+  phone). Most tests belong at the bottom.
+- **`.\gradlew.bat changeCoverage` must pass**: at least 80 % of the new or modified executable
+  lines against `main` are covered. Report the percentage it printed. With stacked branches, compare
+  against the parent branch with `"-PchangeCoverage.base=<rama>"`.
+- **`koverVerify` must pass** (it runs inside `check`). The per-module `minBound` only goes up: when
+  a change raises a module's coverage, raise its `minBound` in the same change. Never lower it to make
+  a change pass.
+- **Files listed as "sin medir"** (code Kover does not measure yet: `androidMain` until Robolectric,
+  iOS, web, the `app/*` entry modules) must be tested in their own layer, or the report must say why
+  not.
+- **Do not exclude code from coverage to make a number pass.** The only exclusions are generated code
+  and `@Preview`, in the `kover { reports { filters } }` blocks.
+
 ## Compose rules
 - Use Material 3 and existing Compose Multiplatform dependencies unless the task requires a different UI library.
 - Keep app screens usable as the first screen; do not build a marketing landing page for tool/app requests.
@@ -159,6 +180,9 @@ It is currently used in about a third of the places it should be.
   archivado igual con sufijo `-benchmark`. Úsalo para medir el arranque y para probar lo que R8
   pueda romper. No lo corras en la misma invocación que `:app:shared:check`: la copia de recursos de
   Compose choca con las tareas de iOS (pasa igual con `assembleDebug`).
+- `.\gradlew.bat changeCoverage` — cobertura de las líneas nuevas o modificadas contra `main`;
+  ver `docs/pruebas.md`.
+- `.\gradlew.bat -p build-logic test` — cuando se toque `build-logic/`.
 - `.\gradlew.bat :app:desktopApp:check`
 - `.\gradlew.bat :app:webApp:check`
 - `.\gradlew.bat :server:run`
@@ -211,6 +235,6 @@ Use the equivalent `./gradlew` commands on macOS/Linux. Some iOS build tasks req
 1. Module boundaries respected (`core` → `app/shared` → `app` / `server`).
 2. Common code remains multiplatform-safe.
 3. Dependencies added to the narrowest correct module/source set.
-4. Tests cover changed behavior.
+4. Tests cover changed behavior; `changeCoverage` and `koverVerify` pass.
 5. Platform compatibility assessed and documented.
 6. Validation commands run or clearly reported as not run.

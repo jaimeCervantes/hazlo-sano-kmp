@@ -19,10 +19,10 @@ Feature: Cada cambio llega con sus pruebas, y se puede comprobar
   Kover no la cuenta y aquí tampoco.
 
   @slice-1
-  Scenario Outline: coberturaDelCambio decide según lo cubierto de las líneas del cambio
+  Scenario Outline: changeCoverage decide según lo cubierto de las líneas del cambio
     Given un cambio con <ejecutables> líneas ejecutables nuevas o modificadas en código medido
     And las pruebas cubren <cubiertas> de ellas
-    When corro coberturaDelCambio con el mínimo de 80 %
+    When corro changeCoverage con el mínimo de 80 %
     Then <resultado>
 
     Examples:
@@ -35,27 +35,27 @@ Feature: Cada cambio llega con sus pruebas, y se puede comprobar
   Scenario: Las líneas de código que Kover no mide se listan aparte
     Given un cambio que toca "SleepMonitor.kt" en androidMain, que Kover todavía no mide
     And 10 líneas medidas de commonMain, 9 de ellas cubiertas
-    When corro coberturaDelCambio
+    When corro changeCoverage
     Then pasa con 90 %
     And lista "SleepMonitor.kt" como sin medir, sin contarlo como cubierto ni como fallo
 
   @slice-1
   Scenario: Las líneas de un archivo borrado o de pruebas no cuentan
     Given un cambio que borra "Greeting.kt" y añade "GeoDistanceTest.kt"
-    When corro coberturaDelCambio
+    When corro changeCoverage
     Then ninguna de esas líneas entra en la cuenta
 
   @slice-1
   Scenario Outline: El umbral de cada módulo sólo sube
-    Given que el umbral de <modulo> está en el <umbral> % medido el primer día
+    Given que el mínimo de <modulo> es <minimo> %, lo medido el 2026-11-15 redondeado hacia abajo
     When la cobertura de líneas de <modulo> queda en <medido> %
     Then koverVerify <resultado>
 
     Examples:
-      | modulo     | umbral | medido   | resultado |
-      | core       | el de hoy | igual o más | pasa   |
-      | core       | el de hoy | 1 punto menos | falla |
-      | app/shared | el de hoy | igual o más | pasa   |
+      | modulo     | minimo | medido | resultado |
+      | core       | 75     | 75.4   | pasa      |
+      | core       | 76     | 75.4   | falla     |
+      | app/shared | 57     | 57.5   | pasa      |
 
   # ─────── Slices futuros ───────
 
@@ -93,5 +93,5 @@ Feature: Cada cambio llega con sus pruebas, y se puede comprobar
   Scenario: Cada push corre las pruebas de la computadora en GitHub
     Given un push a cualquier rama
     When termina el trabajo rápido de CI
-    Then corrió las pruebas, koverVerify y coberturaDelCambio
+    Then corrió las pruebas, koverVerify y changeCoverage
     And el trabajo con emulador sólo corre en los PR a main o a mano

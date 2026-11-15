@@ -42,7 +42,7 @@ Sin cobertura medida, sin CI, sin pruebas en dispositivo salvo el generador del 
 - **Reporte de partida** anotado en la bitácora: cobertura de líneas por módulo.
 - **Umbral que sólo sube:** `koverVerify` con el mínimo de cada módulo fijado en lo medido hoy
   (redondeado hacia abajo). Bajarlo es un cambio deliberado y visible en el diff.
-- **`coberturaDelCambio`:** cruza `git diff` contra `main` (más lo no commiteado) con el XML de Kover
+- **`changeCoverage`:** cruza `git diff` contra `main` (más lo no commiteado) con el XML de Kover
   y falla si las líneas ejecutables nuevas o modificadas tienen menos de **80 %** cubierto. Lista
   cada línea sin cubrir con su archivo. Las líneas de código que Kover no mide (Android antes del
   slice 3, iOS, web) se listan aparte como "sin medir" y no cuentan, para que nadie crea que están
@@ -53,7 +53,7 @@ Sin cobertura medida, sin CI, sin pruebas en dispositivo salvo el generador del 
 **Decisiones.**
 - **Kover y no JaCoCo**: es el de JetBrains para Kotlin Multiplatform y entiende los source sets de
   KMP; JaCoCo exige cablearlo a mano por target.
-- **`coberturaDelCambio` en Kotlin, como plugin de un `build-logic` incluido** y con sus propias
+- **`changeCoverage` en Kotlin, como plugin de un `build-logic` incluido** y con sus propias
   pruebas, en vez de un script o de `diff-cover` (Python): no añade otro gestor de paquetes, y su
   lógica —leer el diff, leer el XML, cruzarlos— es comportamiento que merece pruebas.
 - **80 % de las líneas cambiadas, no del proyecto**: exigir un porcentaje global castiga a quien toca
@@ -66,7 +66,7 @@ Sin cobertura medida, sin CI, sin pruebas en dispositivo salvo el generador del 
 **Criterios de aceptación.**
 - `koverXmlReport` produce un reporte que incluye `core` y `app/shared` (common y jvm).
 - `koverVerify` pasa con los umbrales de hoy y falla si se baja la cobertura de un módulo.
-- `coberturaDelCambio` pasa, falla y lista según la tabla del `.feature`, con pruebas propias.
+- `changeCoverage` pasa, falla y lista según la tabla del `.feature`, con pruebas propias.
 - `AGENTS.md` y `docs/pruebas.md` explican la regla y los comandos.
 
 ### Slice 2 — huecos de `core`
@@ -99,7 +99,7 @@ en el teléfono.
 
 ### Slice 7 — CI
 
-GitHub Actions: un trabajo rápido en cada push (computadora + `coberturaDelCambio` + `koverVerify`)
+GitHub Actions: un trabajo rápido en cada push (computadora + `changeCoverage` + `koverVerify`)
 y uno con emulador sólo en los PR a `main` o a mano (`workflow_dispatch`), para quedar dentro de los
 minutos gratis aunque el repositorio sea privado. El push lo hace el usuario.
 

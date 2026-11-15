@@ -1,0 +1,244 @@
+# Pruebas: qué se prueba dónde, por qué, y cómo correrlo a mano
+
+Esta guía explica la pirámide de pruebas de Hazlo Sano y cómo ejecutar cada capa desde la línea de
+comandos, comando por comando. La regla que se exige a cada cambio está al final y en `AGENTS.md`.
+
+Los comandos son de PowerShell en Windows, desde la raíz del repositorio. En macOS/Linux, cambia
+`.\gradlew.bat` por `./gradlew`.
+
+---
+
+## 1. La pirámide
+
+```
+                  ▲  pocas, lentas, en el teléfono
+                 ╱ ╲        Rendimiento (Macrobenchmark)
+                ╱───╲
+               ╱ E2E ╲      UiAutomator, en emulador
+              ╱───────╲
+             ╱ Instru- ╲    androidx.test, en emulador
+            ╱  mentación╲
+           ╱─────────────╲
+          ╱  Integración  ╲  SQLDelight en memoria, Compose en JVM
+         ╱─────────────────╲
+        ╱     Unitarias     ╲  dominio, ViewModels, Robolectric
+       ╱─────────────────────╲
+      ▼  muchas, rápidas, en la computadora
+```
+
+| Capa | Qué prueba | Herramienta | Dónde corre | Tiempo | Estado |
+|---|---|---|---|---|---|
+| **Unitarias** | Reglas de negocio, casos de uso, ViewModels, lógica pura | `kotlin.test`, `kotlinx-coroutines-test` | Computadora | Segundos | ~480 pruebas (`core`, `app/shared` commonTest) |
+| **Unitarias de Android** | Código de `androidMain` (servicio, permisos) sin dispositivo | Robolectric | Computadora | Segundos | Slice 3 de `pruebas-y-cobertura` |
+| **Integración** | Piezas reales juntas: SQLDelight con su base, pantallas Compose | Driver SQLite en memoria, `runComposeUiTest` | Computadora (JVM) | Segundos–minuto | ~210 pruebas (`app/shared` jvmTest) |
+| **Instrumentación** | Código Android en un Android real: muerte del proceso, SQLite de Android | `androidx.test` | Emulador de Gradle | Minutos | Slice 4 |
+| **E2E** | Lo que hace una persona: abrir, tocar, diálogos del sistema | UiAutomator | Emulador de Gradle | Minutos | Slice 5 |
+| **Rendimiento** | Cuánto tarda en abrir | Macrobenchmark | **El teléfono lento** | Minutos | Generador del perfil; benchmark en el slice 6 |
+
+### Por qué tiene esta forma
+
+**La base es ancha porque es barata y precisa.** Una prueba unitaria corre en milisegundos, no
+necesita nada más que la JVM y, cuando falla, señala una función. Por eso la mayor parte de lo que se
+prueba vive ahí: cada regla de negocio, cada caso de un `Scenario Outline`.
+
+**La punta es estrecha porque es cara y vaga.** Una prueba E2E arranca un emulador, instala el app y
+toca la pantalla: tarda minutos, depende de tiempos y animaciones, y cuando falla dice "algo entre el
+toque y la pantalla se rompió". Sirve para comprobar que las piezas, ya probadas por separado,
+funcionan juntas en un Android de verdad; no para probar cada regla.
+
+**Cada capa atrapa lo que la de abajo no puede ver.** Una unitaria no sabe si Android relanza el
+servicio; la instrumentación sí. La instrumentación no sabe si el diálogo del sistema aparece; la E2E
+sí. Ninguna sabe si el app abre rápido en un teléfono lento; el benchmark sí.
+
+### Pros y contras de cada capa
+
+| Capa | Pros | Contras |
+|---|---|---|
+| Unitarias | Rapidísimas; señalan la función exacta; corren en cualquier lado, también en CI barato; empujan a separar la lógica de la plataforma | No ven la integración ni la plataforma: un caso de uso correcto puede estar mal conectado |
+| Unitarias de Android (Robolectric) | Prueban `androidMain` sin emulador y en segundos; Kover las mide | Robolectric **simula** Android: no reproduce todo (muerte real del proceso, Play Services, fabricantes) |
+| Integración | Prueban la base de verdad (consultas, migraciones) y las pantallas reales; siguen siendo rápidas | El SQLite de la JVM no es exactamente el de Android; Compose en JVM no es el dibujo del teléfono |
+| Instrumentación | Android real: servicios, procesos, SQLite de Android, permisos | Lentas (arrancar el emulador); más frágiles; necesitan imagen del emulador (1–2 GB) |
+| E2E | Prueban el app como la usa una persona, incluidos diálogos del sistema | Las más lentas y frágiles; un fallo no dice dónde está el error; caras de mantener |
+| Rendimiento | Números reales en el teléfono que importa | Sólo en dispositivo físico; varían con el estado del teléfono; hay que repetir y usar la mediana |
+
+### Qué va en cada capa (cómo decidir)
+
+1. **¿Es una regla que se puede expresar sin Android, Compose ni base?** → unitaria en `core` o en
+   `app/shared/commonTest`. Es el caso por defecto.
+2. **¿Es código de `androidMain`?** → Robolectric. Si necesita un Android real (otro proceso, el
+   sistema relanzando algo, Play Services) → instrumentación.
+3. **¿Depende de SQLDelight o de cómo se pinta una pantalla?** → integración en `jvmTest`.
+4. **¿Necesita tocar algo del sistema (un diálogo de permiso, la pantalla de inicio)?** → E2E.
+5. **¿Es velocidad?** → rendimiento, en el teléfono.
+
+Si una prueba de arriba falla y ninguna de abajo, falta una prueba abajo.
+
+---
+
+## 2. Correr cada capa a mano
+
+### Lo de siempre: todas las pruebas de la computadora
+
+```powershell
+.\gradlew.bat test :core:check :app:shared:check :server:test :app:desktopApp:check :app:webApp:check --continue
+```
+- `.\gradlew.bat` ejecuta el Gradle del repositorio (el *wrapper*): la misma versión para todos, sin
+  instalar nada. `.\` es "en esta carpeta"; PowerShell no ejecuta lo que está en la carpeta actual si
+  no se le dice.
+- Cada palabra después es una **tarea**. `test` corre las pruebas de todos los módulos que la tienen.
+- `:core:check` es la tarea `check` del módulo `core`. Los dos puntos separan módulos:
+  `:app:shared` es el módulo `shared` dentro de `app`. `check` corre las pruebas de todos los targets
+  del módulo (JVM, Android, JS, iOS cuando se puede) **y `koverVerify`**.
+- `--continue` sigue con las demás tareas aunque una falle, para ver todos los fallos de una vez en
+  vez de sólo el primero.
+
+### Unitarias e integración de un solo módulo o target
+
+```powershell
+.\gradlew.bat :core:jvmTest
+.\gradlew.bat :app:shared:jvmTest
+.\gradlew.bat :app:shared:jsTest
+```
+- En un módulo multiplataforma, cada target tiene su tarea: `jvmTest`, `jsTest`,
+  `iosSimulatorArm64Test` (sólo en macOS)… `jvmTest` es la más rápida y la que mide Kover.
+- Las pruebas de `commonTest` corren en **todos** los targets; las de `jvmTest`, sólo en la JVM.
+
+### Una sola clase o una sola prueba
+
+```powershell
+.\gradlew.bat :app:shared:jvmTest --tests "com.hazlosano.feature.sleep.ui.PermisoEnSuenoTest"
+.\gradlew.bat :app:shared:jvmTest --tests "*PermisoEnSuenoTest*"
+.\gradlew.bat :app:shared:jvmTest --tests "com.hazlosano.feature.sleep.*"
+```
+- `--tests "<patrón>"` filtra qué pruebas corren. Puede ser el nombre completo de una clase, o llevar
+  `*` como comodín: `*Permiso*` es cualquier clase cuyo nombre contenga "Permiso", y
+  `com.hazlosano.feature.sleep.*` es todo ese paquete.
+- Se puede repetir: `--tests "A" --tests "B"` corre las dos.
+- Las comillas evitan que PowerShell interprete el `*`.
+
+### Volver a correr aunque nada haya cambiado
+
+```powershell
+.\gradlew.bat :app:shared:jvmTest --rerun
+```
+- Gradle no repite una tarea si sus entradas no cambiaron (dice `UP-TO-DATE`). `--rerun` la fuerza.
+  Útil cuando se sospecha de una prueba inestable o de la caché.
+
+### Ver el resultado de las pruebas
+
+- Reporte HTML de cada módulo y target: `app/shared/build/reports/tests/jvmTest/index.html`. Lista
+  cada clase, cada prueba, su tiempo y, si falló, el mensaje.
+- Los XML de `build/test-results/<tarea>/` son lo mismo para máquinas. Para contar rápido:
+  ```powershell
+  Select-String -Path app\shared\build\test-results\jvmTest\*.xml -Pattern 'tests="\d+"' | Select-Object -First 5
+  ```
+  `Select-String -Path <archivos> -Pattern <expresión>` busca la expresión en los archivos, como
+  `grep`. `'tests="\d+"'` es "tests=", comillas, uno o más dígitos (`\d+`) y comillas.
+
+### Las pruebas de `build-logic` (la herramienta de cobertura)
+
+```powershell
+.\gradlew.bat -p build-logic test
+```
+- `-p <carpeta>` ejecuta Gradle en otra carpeta como si fuera la raíz. `build-logic` es un build
+  aparte (incluido por `settings.gradle.kts`) con la lógica de `changeCoverage` y sus pruebas.
+
+---
+
+## 3. Cobertura
+
+La cobertura dice **qué líneas ejecutó alguna prueba**. No dice si la prueba comprobaba lo correcto:
+una línea cubierta por una prueba sin `assert` cuenta igual. Es una señal de qué falta, no una nota de
+calidad.
+
+### El reporte
+
+```powershell
+.\gradlew.bat koverHtmlReport
+```
+- Corre las pruebas que Kover mide (JVM y Android de `core` y `app/shared`) con un agente que anota
+  cada línea ejecutada, y genera el reporte.
+- Ábrelo en `build/reports/kover/html/index.html` (el conjunto) o en
+  `core/build/reports/kover/html/index.html` (sólo un módulo). Cada archivo se ve con sus líneas en
+  verde (cubiertas), rojo (no) o amarillo (una rama de un `if` sin probar).
+
+```powershell
+.\gradlew.bat koverXmlReport
+```
+- El mismo reporte en XML (`build/reports/kover/report.xml`), que es el que lee `changeCoverage`.
+
+```powershell
+.\gradlew.bat :core:koverHtmlReport
+```
+- Sólo un módulo: más rápido cuando sólo tocaste `core`.
+
+**Qué no se mide:** el código que generan SQLDelight y los recursos de Compose (no lo escribimos) y
+las `@Preview`. Está en el bloque `kover { reports { filters { excludes … } } }` de
+`build.gradle.kts` y `app/shared/build.gradle.kts`. Android (`androidMain`) se mide, pero sin
+pruebas de Robolectric todavía sale en 0 %.
+
+### El umbral de cada módulo
+
+```powershell
+.\gradlew.bat koverVerify
+```
+- Falla si la cobertura de líneas de un módulo baja de su mínimo. También corre dentro de `check`.
+- Mínimos actuales (lo medido el 2026-11-15, redondeado hacia abajo): `core` 75 %, `app/shared` 57 %.
+  Están en `minBound(…)` de cada `build.gradle.kts`. **Sólo se suben**: cuando un slice deje la
+  cobertura más alta, se sube el número en ese mismo cambio.
+
+### La cobertura del cambio
+
+```powershell
+.\gradlew.bat changeCoverage
+```
+- Compara tu rama con `main` (lo commiteado en la rama y lo que todavía no), toma las líneas
+  **nuevas o modificadas** y mira en el reporte de Kover cuántas cubrió alguna prueba. Falla si son
+  menos del 80 %.
+- Antes corre `koverXmlReport` solo; no hace falta lanzarlo aparte.
+- La salida lista cada línea sin cubrir con su archivo, y aparte el código que tocaste y Kover no
+  mide (Android antes del slice 3, iOS, web, los módulos `app/*` de entrada). Ese no cuenta como
+  cubierto ni como fallo: hay que probarlo en su capa.
+
+```powershell
+.\gradlew.bat changeCoverage "-PchangeCoverage.base=perf/arranque-rapido"
+.\gradlew.bat changeCoverage "-PchangeCoverage.minimum=90"
+```
+- `-P<nombre>=<valor>` pasa una propiedad a Gradle. `changeCoverage.base` es contra qué rama
+  comparar (por defecto `main`): útil con ramas apiladas, para medir sólo lo de la tuya.
+  `changeCoverage.minimum` cambia el 80 %.
+- En PowerShell, **pon entre comillas** todo el `-P…`: si no, PowerShell parte el argumento en el
+  punto y Gradle recibe basura (`Task '.base=…' not found`).
+
+---
+
+## 4. Pruebas en dispositivo
+
+Las capas de instrumentación, E2E y rendimiento llegan en los slices 4–6 de
+`docs/features/pruebas-y-cobertura.md`; sus comandos se añaden aquí cuando existan. Mientras tanto:
+
+- **Rendimiento a mano:** `docs/medir-arranque.md`, con cada comando de `adb` explicado.
+- **Regenerar el perfil de arranque:** `.\gradlew.bat :app:androidApp:generateBaselineProfile`,
+  también en `docs/medir-arranque.md`.
+
+**Antes de correr cualquier prueba en tu teléfono personal, respalda la base** (ver
+`docs/medir-arranque.md`): las pruebas instrumentadas instalan y pueden desinstalar el app, y
+desinstalar borra sus datos. `gradle.properties` deja el app instalada al terminar
+(`android.injected.androidTest.leaveApksInstalledAfterRun=true`), pero un respaldo no cuesta nada.
+
+---
+
+## 5. La regla para cada cambio
+
+1. **Todo cambio de comportamiento trae sus pruebas**, en la capa más baja que pueda verlo.
+2. **`changeCoverage` pasa** (80 % de las líneas nuevas o modificadas) antes de dar el cambio por
+   terminado.
+3. **`koverVerify` pasa**, y si el cambio subió la cobertura de un módulo, el `minBound` sube con él.
+4. **Lo que sale como "sin medir" se prueba en su capa** (Robolectric, instrumentación, E2E) o se
+   dice en el reporte por qué no.
+5. **El reporte final de cada cambio incluye los comandos corridos** y el porcentaje que dio
+   `changeCoverage`.
+
+Cuando un cambio no puede cumplir el 80 % (por ejemplo, un composable que sólo dibuja un mapa
+nativo), se dice en el reporte qué líneas quedan sin cubrir y por qué. No se baja el mínimo para que
+pase.
