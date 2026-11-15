@@ -99,6 +99,7 @@ Otros comandos útiles:
 
 ```powershell
 ./gradlew clean                              # limpiar build
+./gradlew :app:androidApp:assembleBenchmark  # APK optimizado (R8) con la llave de debug; ver sección 5
 ./gradlew :app:androidApp:assembleRelease    # APK release (requiere firma configurada)
 adb devices                                  # listar dispositivos
 adb logcat -c; adb logcat *:E                # ver errores en runtime
@@ -127,6 +128,20 @@ fijo en `1.0` desde el primer día: **dos APK cualesquiera eran indistinguibles.
 - **`-sucio` cuando el árbol de trabajo no está limpio.** Un APK etiquetado con un commit que no
   contiene lo que lleva dentro engaña más que uno sin etiqueta.
 - **Nunca rompe la compilación.** Sin `rclone`, sin configurar o sin red, avisa y sigue.
+
+### La variante `benchmark`
+
+`assembleBenchmark` construye el app como saldría a Play —R8, no depurable, `profileable`— pero
+firmada con la llave de debug, y `archiveBenchmarkApk` la archiva igual, con `-benchmark` al final
+del nombre. Se instala **encima** del APK de debug sin perder datos, porque la firma es la misma.
+
+- Es la que se mide (`adb shell am start -S -W com.hazlosano/.MainActivity`) y la que se siente como
+  el app real: el APK de debug arranca varias veces más lento porque ART no optimiza un app
+  depurable.
+- R8 puede romper lo que se usa por reflexión. Si algo falla sólo en `benchmark`, la regla que falta
+  va en `app/androidApp/proguard-rules.pro`, con su motivo.
+- La llave de debug es de **cada computadora** (`~/.android/debug.keystore`): un APK compilado en
+  otra máquina no se instala encima.
 
 ### Subirlo a Google Drive
 

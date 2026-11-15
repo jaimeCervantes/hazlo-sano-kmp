@@ -155,6 +155,10 @@ It is currently used in about a third of the places it should be.
 - `.\gradlew.bat :app:androidApp:assembleDebug` — **escribe ~65 MB** en `~/HazloSano-apks`: su
   finalizador `archiveDebugApk` archiva el APK con fecha y commit, y lo sube si hay destino de
   `rclone`. Ver `docs/SETUP.md`, sección 5.
+- `.\gradlew.bat :app:androidApp:assembleBenchmark` — el APK optimizado con R8 y la llave de debug,
+  archivado igual con sufijo `-benchmark`. Úsalo para medir el arranque y para probar lo que R8
+  pueda romper. No lo corras en la misma invocación que `:app:shared:check`: la copia de recursos de
+  Compose choca con las tareas de iOS (pasa igual con `assembleDebug`).
 - `.\gradlew.bat :app:desktopApp:check`
 - `.\gradlew.bat :app:webApp:check`
 - `.\gradlew.bat :server:run`
