@@ -7,6 +7,7 @@ import org.gradle.process.ExecOperations
 plugins {
     alias(libs.plugins.androidApplication)
     alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.baselineprofile)
 }
 
 android {
@@ -47,6 +48,10 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
         }
+        // Los tipos que crea el plugin del perfil de arranque copian la firma de release, que no
+        // tiene: con la de debug se instalan encima del app del teléfono sin desinstalarla.
+        matching { it.name.startsWith("nonMinified") || it.name.startsWith("benchmark") && it.name != "benchmark" }
+            .configureEach { signingConfig = signingConfigs.getByName("debug") }
     }
 }
 
@@ -54,6 +59,16 @@ dependencies {
     implementation(projects.app.shared)
     implementation(libs.androidx.activity.compose)
     implementation(libs.compose.uiToolingPreview)
+    // Instala el perfil de arranque también cuando el APK no llega por Play (adb, Drive).
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(projects.app.baselineprofile)
+}
+
+baselineProfile {
+    // Un solo perfil en src/main: lo usan release y benchmark por igual.
+    mergeIntoMain = true
+    // Se genera a mano con el teléfono conectado, no en cada build de release.
+    automaticGenerationDuringBuild = false
 }
 
 // Workaround for a Compose Multiplatform 1.11 + AGP 9 (`com.android.kotlin.multiplatform.library`)
@@ -97,8 +112,10 @@ android {
 }
 
 // Release y benchmark corren además "lint vital", que también lee esos assets.
+// El plugin de perfil de arranque añade sus propios tipos (`nonMinifiedRelease`, `benchmarkRelease`…):
+// se casa con cualquier `merge<Variante>Assets` en vez de enumerarlos.
 tasks.matching {
-    it.name in setOf("mergeDebugAssets", "mergeReleaseAssets", "mergeBenchmarkAssets") ||
+    (it.name.startsWith("merge") && it.name.endsWith("Assets") && !it.name.contains("Shader")) ||
         it.name.startsWith("lintVital") || it.name.endsWith("LintVitalReportModel")
 }
     .configureEach { dependsOn(copySharedComposeResources) }
