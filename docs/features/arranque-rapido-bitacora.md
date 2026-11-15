@@ -197,3 +197,55 @@ teléfono no acelera el arranque habitual. Lo que sí lo hizo fue el slice 1: 4.
 - Quedarse con el perfil o quitarlo (decisión del usuario; está en su propio commit).
 - Slices 2 y 3: permiso en Sueño y tema sin parpadeo.
 - Un análisis con Perfetto del arranque, si 0.7 s todavía se siente lento.
+
+## 2026-11-15 — Slice 5, corrección: el perfil sí acelera el arranque (28 %)
+
+**Objective.** Rehacer la medición de la entrada anterior, que concluyó sin razón que el perfil no
+servía.
+
+**Lo que estaba mal (dos fallos, los dos de la medición, no del perfil).**
+1. **El perfil no llegaba al APK.** El APK `benchmark` de antes del perfil y el de después llevaban
+   un `baseline.prof` del mismo tamaño (10 136 bytes): eran sólo los perfiles de las librerías. El
+   perfil fusionado (`merged_art_profile/benchmark/…/baseline-prof.txt`) tenía 5218 líneas y **0** de
+   `com/hazlosano`. Con AGP 9, el plugin escribe en `src/main/generated/baselineProfiles` pero no lo
+   añade a las fuentes. Arreglo: `sourceSets.main.baselineProfiles.directories.add(...)` en
+   `app/androidApp/build.gradle.kts`. Después: 30 609 líneas, 1265 del app.
+2. **`speed-profile` no compilaba nada.** Tras `cmd package compile -f -m speed-profile`,
+   `dumpsys package dexopt` seguía en `status=verify`: instalado con adb, Android no tenía el perfil
+   hasta que `profileinstaller` lo copia. Las medianas "con perfil" de la entrada anterior (735 ms,
+   708 ms, 627 ms) son en realidad **sin compilar**. Arreglo: `am broadcast` a
+   `ProfileInstallReceiver` antes de compilar, y comprobar el estado antes de cada serie.
+
+**Validation results** (APK `benchmark` con el perfil del app, `WaitTime`, 9 corridas):
+
+| Estado comprobado | Corridas (ms) | Mediana |
+|---|---|---|
+| `status=speed-profile` | 1016, 520, 544, 533, 566, 512, 522, 533, 519 | **533 ms** |
+| `status=verify` | 845, 755, 727, 739, 748, 709, 862, 639, 711 | **739 ms** |
+
+Un 28 % menos, y las corridas con perfil no se solapan con las de sin compilar salvo la primera.
+
+**Resumen del roadmap hasta aquí**, en el mismo teléfono:
+
+| | Mediana |
+|---|---|
+| debug (como se instalaba antes) | 4403 ms |
+| benchmark sin compilar | 739 ms |
+| benchmark con perfil compilado | 533 ms |
+| hazlosano-tracker release (`speed-profile` por bg-dexopt) | 442 ms |
+
+**Deviations.** La entrada anterior queda como está (append-only); su conclusión y su hipótesis
+sobre MapLibre y Skia quedan **retiradas** por esta.
+
+**Follow-ups.**
+- `docs/medir-arranque.md` corregido: el `am broadcast`, comprobar `dumpsys package dexopt` antes de
+  medir, y comprobar que el perfil fusionado lleva código del app.
+- Instalado desde Drive, el perfil se aplica cuando Android compila en segundo plano (teléfono
+  inactivo y cargando), así que los primeros arranques serán de ~740 ms y luego de ~530 ms.
+
+**Recap.** De 4.4 s a ~0.53 s: el APK optimizado hace casi todo y el perfil quita otro 28 %. Queda a
+~90 ms del tracker.
+
+**Próximos pasos (opciones).**
+- Slices 2 y 3: permiso en Sueño y tema sin parpadeo.
+- Regenerar el perfil cuando cambie mucho lo que se ve al abrir.

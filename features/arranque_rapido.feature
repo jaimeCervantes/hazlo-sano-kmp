@@ -77,10 +77,9 @@ Feature: El app abre rápido en un teléfono lento
 
   # ─────── Slice 5 — perfil de arranque ───────
 
-  Note: en el teléfono de pruebas el perfil no mejoró el arranque habitual más allá del ruido
-  (731 ms sin compilar frente a 735 ms con el perfil, mediana de 9). Donde podría notarse es en la
-  primera apertura de una instalación desde Play, que aplica el perfil al instalar; con adb o Drive
-  se aplica más tarde, cuando el teléfono está inactivo.
+  Note: con el perfil compilado el app abre en 533 ms frente a 739 ms sin compilar (mediana de 9,
+  un 28 % menos). Instalado con adb o desde Drive, Android lo compila por su cuenta más tarde, con el
+  teléfono inactivo; Play lo hace al instalar.
 
   @slice-5 @androidTest
   # Instrumentado: el perfil sólo se genera abriendo el app de verdad en un teléfono.
@@ -94,11 +93,11 @@ Feature: El app abre rápido en un teléfono lento
   # Manual: se mide como en docs/medir-arranque.md.
   Scenario Outline: Cuánto tarda con y sin el perfil compilado
     Given el APK benchmark con perfil instalado
-    And su código <estado>
+    And su código <estado>, comprobado con "dumpsys package dexopt"
     When lo abro nueve veces con "adb shell am start -S -W"
     Then la mediana de WaitTime es de <mediana>
 
     Examples:
-      | estado                                       | mediana |
-      | sin compilar (cmd package compile --reset)   | 731 ms  |
-      | compilado con el perfil (-m speed-profile)   | 735 ms  |
+      | estado                                                | mediana |
+      | sin compilar (status=verify)                          | 739 ms  |
+      | compilado con el perfil (status=speed-profile)        | 533 ms  |

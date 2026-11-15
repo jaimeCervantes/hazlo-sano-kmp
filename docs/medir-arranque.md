@@ -149,22 +149,38 @@ adb shell cmd package compile --reset com.hazlosano
 - `--reset` **borra lo compilado**: deja el app como recién instalada, sin código nativo.
 
 ```powershell
+adb shell am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE com.hazlosano/androidx.profileinstaller.ProfileInstallReceiver
 adb shell cmd package compile -f -m speed-profile com.hazlosano
 ```
-- `-m speed-profile` compila a nativo **sólo lo que dice el perfil**: el perfil de arranque que trae
-  el APK más lo que Android haya aprendido usándola. Es lo que haría el teléfono por sí mismo con el
-  tiempo, y lo que hace Play al instalar.
+- **Primero hay que darle el perfil a Android.** Instalado con `adb`, el perfil que trae el APK
+  (`assets/dexopt/baseline.prof`) no se aplica solo: lo copia `profileinstaller` dentro del app, y
+  sin eso `speed-profile` **no compila nada**. `am broadcast -a <acción> <paquete>/<receptor>` manda
+  esa orden directamente al receptor de `profileinstaller`; `result=1` es que lo instaló.
+- `-m speed-profile` compila a nativo **sólo lo que dice el perfil**. Es lo que haría el teléfono
+  por sí mismo con el tiempo (con el teléfono inactivo y cargando), y lo que hace Play al instalar.
 - `-f` lo **fuerza** aunque Android crea que ya está al día.
 - Otros modos: `verify` (nada compilado, sólo verificado) y `speed` (todo compilado). `speed` no
   es realista: ningún usuario lo tiene.
 
+**Comprueba siempre el estado antes de medir**, porque un comando que dice `Success` puede no haber
+compilado nada:
+
+```powershell
+adb shell dumpsys package dexopt | Select-String "com.hazlosano-" -Context 0,1
+```
+- `dumpsys package dexopt` lista el estado de compilación de cada app.
+- `-Context 0,1` enseña también la línea siguiente, que es la que dice `[status=…]`: `verify` es
+  sin compilar y `speed-profile` compilado con perfil. Si tras `speed-profile` sigue en `verify`,
+  Android no tenía perfil: falta el `am broadcast`.
+
 Comparación justa, la misma versión en los dos estados, una detrás de otra:
 
 ```powershell
-adb shell cmd package compile --reset com.hazlosano
-# …cinco o nueve arranques, como en el paso 4…
+adb shell am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE com.hazlosano/androidx.profileinstaller.ProfileInstallReceiver
 adb shell cmd package compile -f -m speed-profile com.hazlosano
-# …otros tantos…
+# comprobar status=speed-profile, y nueve arranques como en el paso 4
+adb shell cmd package compile --reset com.hazlosano
+# comprobar status=verify, y otros nueve
 ```
 
 Si la diferencia entre medianas es menor que lo que varían las corridas entre sí (en el teléfono de
@@ -182,6 +198,12 @@ abrir el app. Se genera abriendo el app de verdad en el teléfono conectado:
   instala, y corre `BaselineProfileGenerator`: abre Inicio y pasa por las pestañas de los pilares.
 - Tarda unos 8 minutos. Al terminar copia `baseline-prof.txt` y `startup-prof.txt` a `src/main`;
   esos dos archivos van en el repositorio.
+- **Comprueba que llegó al APK.** El perfil fusionado de la variante debe contener código del app:
+  ```powershell
+  Select-String -Path app\androidApp\build\intermediates\merged_art_profile\benchmark\mergeBenchmarkArtProfile\baseline-prof.txt -Pattern "com/hazlosano" | Measure-Object
+  ```
+  Un `Count` de 0 es que sólo lleva los perfiles de las librerías. Con AGP 9 pasaba: la carpeta
+  `generated/baselineProfiles` se añade a mano en `app/androidApp/build.gradle.kts`.
 - **Respalda antes la base del teléfono** (ver abajo). `gradle.properties` tiene
   `android.injected.androidTest.leaveApksInstalledAfterRun=true` para que Gradle no desinstale el
   app al terminar, que borraría sus datos, pero un respaldo no cuesta nada.
