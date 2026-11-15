@@ -109,6 +109,9 @@ val copySharedComposeResources = tasks.register<Copy>("copySharedComposeResource
 android {
     // Static dir (AGP 9 rejects Providers here); the task dependency is wired explicitly below.
     sourceSets.getByName("main").assets.directories.add(sharedComposeAssets.get().asFile.path)
+    // El plugin escribe el perfil aquí pero, con AGP 9, no lo añade a las fuentes: sin esta línea el
+    // APK lleva sólo los perfiles de las librerías y ni una línea de Hazlo Sano.
+    sourceSets.getByName("main").baselineProfiles.directories.add("src/main/generated/baselineProfiles")
 }
 
 // Release y benchmark corren además "lint vital", que también lee esos assets.
