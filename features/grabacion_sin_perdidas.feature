@@ -114,16 +114,40 @@ Feature: Una salida no se pierde porque el teléfono necesite memoria
 
   # ─────── Slice 3 — volver al app es volver al tracker ───────
 
-  @slice-3 @future
+  @slice-3
   Scenario: Recrear la pantalla no cierra el tracker
-    Given que el tracker está abierto con una grabación en curso
+    Given que llegué al tracker desde "Subida al cerro" en Mis rutas
     When Android recrea la pantalla
-    Then sigo en el tracker con la ruta "Subida al cerro" dibujada
+    Then sigo en el tracker siguiendo "Subida al cerro"
+    And volver atrás me lleva al detalle de la ruta y después a Mis rutas
 
-  # ─────── Slice 4 — ahorro de batería del fabricante ───────
+  @slice-3
+  Scenario: Abrir el app con una salida en marcha lleva al tracker
+    Given que la salida se retomó al volver a abrir el app
+    And el pilar de Movimiento está cerrado
+    When el app ve la grabación viva
+    Then abre el tracker
 
-  @slice-4 @future
-  Scenario: Se ofrece excluir el app del ahorro de batería
-    Given que el diagnóstico confirmó que el fabricante mata el app
-    When inicio mi primera grabación
-    Then el app explica por qué y ofrece excluirlo de la optimización de batería
+  @slice-3
+  Scenario Outline: El tracker se abre solo una vez por salida
+    Given una salida en marcha que ya se enseñó en el tracker
+    When <accion>
+    Then el tracker <resultado>
+
+    Examples:
+      | accion                                           | resultado          |
+      | cierro el tracker con la salida en marcha        | no se vuelve a abrir |
+      | la salida termina y empieza otra con el pilar cerrado | se abre otra vez   |
+
+  @slice-3
+  Scenario: Si ya estaba en otra pantalla del pilar, no me mueve
+    Given que estoy en el detalle de "Subida al cerro"
+    When el app ve una grabación viva
+    Then sigo en el detalle de "Subida al cerro"
+
+  # ─────── Slice 4 — ahorro de batería del fabricante: descartado ───────
+
+  Note: el diagnóstico con `adb shell dumpsys activity exit-info com.hazlosano` del 14 de noviembre
+  mostró 16 muertes en 92 minutos, todas de Android mismo: `LOW_MEMORY` y `OTHER KILLS BY SYSTEM`
+  con `SwapUsage Pressure`. Ninguna nombra un optimizador del fabricante. Pedir la exclusión del
+  ahorro de batería no ataca esa causa, así que el slice no se construye.

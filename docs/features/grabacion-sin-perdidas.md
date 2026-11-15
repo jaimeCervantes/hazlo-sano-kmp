@@ -94,10 +94,28 @@ seguida cargada. La pila de navegación de Movimiento sobrevive a la recreación
 **Criterios.** Girar el teléfono o cambiar el tema con el tracker abierto no lo cierra; abrir el app
 con una grabación viva cae en el tracker.
 
-### Slice 4 — el ahorro de batería del fabricante no la mata (si `exit-info` lo confirma)
+**Decisiones (al empezarlo).**
+- **Una vez por grabación.** El tracker se abre la primera vez que se ve una salida viva con el
+  pilar cerrado. Quien lo cierra con la salida en marcha quiere estar en otro sitio, y reabrírselo
+  sería pelear con él.
+- **No mueve a quien ya está dentro del pilar**: si estaba mirando una ruta, se queda ahí.
+- **La pila se guarda como texto** (`MovementDestinationCodec`) donde Android guarda el estado de la
+  pantalla, así que sobrevive a recrearla y a que Android la reconstruya tras matar el proceso. Lo
+  que no se entienda al volver se descarta en vez de fallar.
 
-**Alcance.** Sólo si el diagnóstico apunta al fabricante: al iniciar la primera grabación, explicar
-y ofrecer excluir el app de la optimización de batería. Sin diagnóstico no se construye.
+### Slice 4 — el ahorro de batería del fabricante no la mata: **descartado**
+
+**Alcance original.** Sólo si el diagnóstico apuntaba al fabricante: ofrecer excluir el app de la
+optimización de batería.
+
+**Por qué no se construye.** El diagnóstico del 14 de noviembre (`exit-info`) mostró 16 muertes en
+92 minutos, todas de Android mismo: `LOW_MEMORY` y `OTHER KILLS BY SYSTEM` con `SwapUsage Pressure`,
+sin ningún optimizador nombrado. Excluir el app del ahorro de batería no le da memoria al teléfono.
+
+**Lo que sí apareció y queda fuera de este roadmap:** el monitor de sueño
+(`SleepMonitor.getDefaultSleepSegmentRequest()`) pide eventos de clasificación que despiertan el
+proceso cada pocos minutos todo el día, y Android lo vuelve a matar. Es memoria y batería gastadas en
+un teléfono que no las tiene; pertenece al pilar de Sueño.
 
 ## Fuera de alcance
 
