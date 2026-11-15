@@ -145,3 +145,66 @@ guardan en el historial como en el slice 1. Falta probarlo en el teléfono.
 1. Probar en el teléfono (pendiente del usuario, 15 de noviembre entre 6 y 7 am).
 2. Slice 3: volver al app con una grabación viva lleva al tracker.
 3. Revisar por qué el monitor de sueño despierta al app cada pocos minutos (otro pilar).
+
+---
+
+## Slice 3 — volver al app es volver al tracker (2026-11-14)
+
+**Objective.** Que al volver al app con una salida en marcha —retomada tras morir el proceso— se
+caiga en el tracker y no en el Inicio, y que recrear la pantalla no cierre el pilar.
+
+**Decisions + rationale.**
+- **`MovementNavState.onRecordingChanged`**: la primera vez que ve una grabación viva con el pilar
+  cerrado, abre el tracker. **Una vez por grabación**: cerrarlo con la salida en marcha es una
+  decisión de quien lo cierra. No mueve a quien ya está dentro del pilar.
+- **La pila se guarda** con un `Saver` (`rememberSaveable` en `MainScreen`) y cada destino como texto
+  (`MovementDestinationCodec`). Sobrevive a recrear la pantalla y a que Android la reconstruya tras
+  matar el proceso. Lo que no se entienda al volver se descarta en vez de fallar.
+- La ruta del tracker abierto así la pone el slice 2 (`routeToFollow`), no la navegación.
+
+**Files touched.** `MovementNavState.kt`, `MainScreen.kt`; prueba `VolverAlTrackerTest`.
+
+**Key commands.**
+- `.\gradlew.bat :app:shared:jvmTest`
+- `.\gradlew.bat test :core:check :app:shared:check :server:test :app:desktopApp:check :app:webApp:check --continue`
+
+**Validation results.** BUILD SUCCESSFUL. `VolverAlTrackerTest` 8/8; las 16 de `MovementNavStateTest`,
+3 de observabilidad y 7 de `BottomTabTest` siguen en verde.
+
+**Deviations.** Ninguna sobre el alcance. El resto del estado de `MainScreen` (pestaña, ajustes,
+búsqueda) sigue con `remember` simple: no es parte de este problema.
+
+**Follow-ups.** Ninguno propio del slice.
+
+**Recap.** Con una salida retomada, abrir el app lleva al tracker con su ruta, y girar el teléfono o
+cambiar el tema ya no cierra el pilar.
+
+**Próximos pasos (opciones).** Ver el cierre del roadmap abajo.
+
+---
+
+## Slice 4 — ahorro de batería del fabricante: descartado (2026-11-14)
+
+**Objective.** Decidir si construirlo, como pedía el roadmap: sólo con diagnóstico que lo justifique.
+
+**Decisions + rationale.** No se construye. `exit-info` del 14 de noviembre: 16 muertes en 92 min,
+todas de Android (`LOW_MEMORY`, `OTHER KILLS BY SYSTEM` con `SwapUsage Pressure`), ninguna de un
+optimizador del fabricante. Pedir la exclusión del ahorro de batería no le da memoria al teléfono.
+
+**Files touched.** `docs/features/grabacion-sin-perdidas.md`, `features/grabacion_sin_perdidas.feature`.
+
+**Validation results.** No aplica: no hay código.
+
+**Deviations.** El slice se cierra sin construir, que es una de las dos salidas que el roadmap preveía.
+
+**Follow-ups.** El monitor de sueño despierta el proceso cada pocos minutos
+(`getDefaultSleepSegmentRequest()` incluye eventos de clasificación). Es del pilar de Sueño y merece
+su propio encuadre.
+
+**Recap.** El roadmap queda completo: lo grabado no se pierde (1), la salida se retoma (2), volver al
+app lleva al tracker (3), y el ahorro de batería no era la causa (4).
+
+**Próximos pasos (opciones).**
+1. Prueba en el teléfono, 15 de noviembre entre 6 y 7 am (pendiente del usuario).
+2. Push y PR de `chore/upgrade-kmp-deps` y después de esta rama, cuando el usuario lo pida.
+3. Encuadrar el arreglo del monitor de sueño.

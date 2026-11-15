@@ -3,6 +3,8 @@ package com.hazlosano.feature.movement.presentation
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 
 /**
@@ -158,5 +160,77 @@ class MovementNavState {
             return
         }
         backStack.add(destination)
+    }
+
+    /**
+     * Si la grabación en curso ya se enseñó, para no volver a abrir el tracker cada vez que se cierra.
+     * Se olvida cuando la grabación termina, para que la siguiente se enseñe otra vez.
+     */
+    private var liveRecordingShown = false
+
+    /**
+     * Lleva al tracker la primera vez que se ve una grabación viva con el pilar cerrado.
+     *
+     * Es lo que pasa al volver al app después de que Android la matara a mitad de una salida: la
+     * salida se retoma sola, y quien vuelve espera encontrarla, no el Inicio. **Una vez por
+     * grabación**: quien cierra el tracker a propósito con la salida en marcha quiere estar en otro
+     * sitio, y reabrírselo sería pelear con él.
+     */
+    fun onRecordingChanged(isRecording: Boolean) {
+        if (!isRecording) {
+            liveRecordingShown = false
+            return
+        }
+        if (liveRecordingShown) return
+        liveRecordingShown = true
+        if (!isOpen) openTracker()
+    }
+
+    companion object {
+        /**
+         * Guarda la pila para que sobreviva a que Android recree la pantalla —girar el teléfono con
+         * la cámara, cambiar el tema— o la reconstruya tras matar el proceso. Sin esto, volver al app
+         * cerraba el pilar aunque la grabación siguiera viva.
+         */
+        val Saver: Saver<MovementNavState, Any> = listSaver(
+            save = { nav -> listOf(nav.liveRecordingShown.toString()) + nav.backStack.map(MovementDestinationCodec::encode) },
+            restore = { saved ->
+                MovementNavState().apply {
+                    liveRecordingShown = saved.first().toBoolean()
+                    saved.drop(1).mapNotNull(MovementDestinationCodec::decode).forEach(::push)
+                }
+            },
+        )
+    }
+}
+
+/**
+ * Cada destino como texto, para guardarlo donde Android guarda el estado de la pantalla. Lo que no
+ * se entiende al volver —una versión anterior del app que guardó otra cosa— se descarta en vez de
+ * fallar.
+ */
+internal object MovementDestinationCodec {
+    private const val SEPARATOR = ':'
+
+    fun encode(destination: MovementDestination): String = when (destination) {
+        MovementDestination.Closed -> "closed"
+        is MovementDestination.Tracker -> "tracker$SEPARATOR${destination.followRouteId ?: ""}"
+        MovementDestination.History -> "history"
+        MovementDestination.Routes -> "routes"
+        is MovementDestination.SessionDetail -> "session$SEPARATOR${destination.sessionId}"
+        is MovementDestination.RouteDetail -> "route$SEPARATOR${destination.routeId}"
+    }
+
+    fun decode(encoded: String): MovementDestination? {
+        val kind = encoded.substringBefore(SEPARATOR)
+        val argument = encoded.substringAfter(SEPARATOR, missingDelimiterValue = "")
+        return when (kind) {
+            "tracker" -> MovementDestination.Tracker(followRouteId = argument.toLongOrNull())
+            "history" -> MovementDestination.History
+            "routes" -> MovementDestination.Routes
+            "session" -> argument.toLongOrNull()?.let(MovementDestination::SessionDetail)
+            "route" -> argument.toLongOrNull()?.let(MovementDestination::RouteDetail)
+            else -> null
+        }
     }
 }

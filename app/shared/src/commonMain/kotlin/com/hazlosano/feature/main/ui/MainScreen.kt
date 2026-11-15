@@ -18,7 +18,10 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.hazlosano.data.movement.createRecordingController
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -144,7 +147,15 @@ fun MainScreen(
     // Qué pilar se está leyendo, o ninguno. Se guarda el pilar y no un booleano porque la pantalla
     // es la misma para los cuatro: lo único que cambia es de cuál habla.
     var pillarInfo by remember { mutableStateOf<PillarType?>(null) }
-    val movementNav = remember { MovementNavState() }
+    // Guardada, para que recrear la pantalla o volver tras morir el proceso no cierre el pilar.
+    val movementNav = rememberSaveable(saver = MovementNavState.Saver) { MovementNavState() }
+
+    // Volver al app con una salida en marcha —retomada tras morir el proceso— lleva al tracker.
+    val recordingController = remember { createRecordingController() }
+    val recording by recordingController.state.collectAsState()
+    LaunchedEffect(recording.isRecording) {
+        movementNav.onRecordingChanged(recording.isRecording)
+    }
 
     val navigateToSleepHistory: () -> Unit = {
         selectedTab = BottomTab.Sueno
