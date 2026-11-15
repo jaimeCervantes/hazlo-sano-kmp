@@ -37,9 +37,9 @@ Feature: El app abre rápido en un teléfono lento
   @slice-1 @androidTest
   # Manual: la firma, la instalación encima y R8 sólo se comprueban en un teléfono.
   Scenario: La variante optimizada se instala encima de la de debug sin perder nada
-    Given que tengo instalado el APK de debug con 12 salidas en el historial
+    Given que tengo instalado el APK de debug con 5 salidas y 1 ruta en el historial
     When instalo encima el APK "benchmark"
-    Then el historial sigue teniendo las 12 salidas
+    Then el historial sigue teniendo las 5 salidas y la ruta
     And Inicio, los pilares, el tracker con mapa, importar una ruta y Ajustes funcionan
 
   @slice-1 @androidTest
@@ -75,8 +75,30 @@ Feature: El app abre rápido en un teléfono lento
     When abro el app
     Then la sección ocupa su lugar con un skeleton hasta que llegan
 
-  @slice-5 @future
-  Scenario: El app instalada abre rápido desde la primera vez
-    Given que acabo de instalar el APK con perfil de arranque
-    When lo abro por primera vez
-    Then tarda como en la décima, no como una instalación sin optimizar
+  # ─────── Slice 5 — perfil de arranque ───────
+
+  Note: en el teléfono de pruebas el perfil no mejoró el arranque habitual más allá del ruido
+  (731 ms sin compilar frente a 735 ms con el perfil, mediana de 9). Donde podría notarse es en la
+  primera apertura de una instalación desde Play, que aplica el perfil al instalar; con adb o Drive
+  se aplica más tarde, cuando el teléfono está inactivo.
+
+  @slice-5 @androidTest
+  # Instrumentado: el perfil sólo se genera abriendo el app de verdad en un teléfono.
+  Scenario: El perfil se genera recorriendo Inicio y los pilares
+    Given el teléfono conectado con Hazlo Sano instalado y su historial
+    When genero el perfil con ":app:androidApp:generateBaselineProfile"
+    Then queda en "app/androidApp/src/main/generated/baselineProfiles/"
+    And el app sigue instalada con su historial
+
+  @slice-5 @androidTest
+  # Manual: se mide como en docs/medir-arranque.md.
+  Scenario Outline: Cuánto tarda con y sin el perfil compilado
+    Given el APK benchmark con perfil instalado
+    And su código <estado>
+    When lo abro nueve veces con "adb shell am start -S -W"
+    Then la mediana de WaitTime es de <mediana>
+
+    Examples:
+      | estado                                       | mediana |
+      | sin compilar (cmd package compile --reset)   | 731 ms  |
+      | compilado con el perfil (-m speed-profile)   | 735 ms  |

@@ -135,7 +135,83 @@ adb exec-out screencap -p > inicio.png
 - `exec-out screencap -p` hace una captura de pantalla y la manda a la computadora como PNG
   (`exec-out`, a diferencia de `shell`, no altera los bytes). Ábrela y mira que Inicio esté completo.
 
-## 6. Anotarlo
+## 6. Comparar con y sin el código compilado
+
+Android no ejecuta un APK siempre igual: al principio interpreta y compila "al vuelo" (JIT), y más
+tarde, con el teléfono inactivo y cargando, precompila a código nativo lo que se usa (AOT). Para
+comparar dos versiones hay que ponerlas en el **mismo** estado, o se mide la diferencia entre "recién
+instalado" y "ya optimizado", no entre versiones.
+
+```powershell
+adb shell cmd package compile --reset com.hazlosano
+```
+- `cmd package compile` controla la compilación de una app.
+- `--reset` **borra lo compilado**: deja el app como recién instalada, sin código nativo.
+
+```powershell
+adb shell cmd package compile -f -m speed-profile com.hazlosano
+```
+- `-m speed-profile` compila a nativo **sólo lo que dice el perfil**: el perfil de arranque que trae
+  el APK más lo que Android haya aprendido usándola. Es lo que haría el teléfono por sí mismo con el
+  tiempo, y lo que hace Play al instalar.
+- `-f` lo **fuerza** aunque Android crea que ya está al día.
+- Otros modos: `verify` (nada compilado, sólo verificado) y `speed` (todo compilado). `speed` no
+  es realista: ningún usuario lo tiene.
+
+Comparación justa, la misma versión en los dos estados, una detrás de otra:
+
+```powershell
+adb shell cmd package compile --reset com.hazlosano
+# …cinco o nueve arranques, como en el paso 4…
+adb shell cmd package compile -f -m speed-profile com.hazlosano
+# …otros tantos…
+```
+
+Si la diferencia entre medianas es menor que lo que varían las corridas entre sí (en el teléfono de
+pruebas, unos ±100 ms), **no hay diferencia**, aunque un número sea menor.
+
+## 7. Regenerar el perfil de arranque
+
+El perfil (`app/androidApp/src/main/generated/baselineProfiles/`) es la lista del código que se usa al
+abrir el app. Se genera abriendo el app de verdad en el teléfono conectado:
+
+```powershell
+.\gradlew.bat :app:androidApp:generateBaselineProfile
+```
+- Construye una versión `nonMinifiedRelease` del app y el módulo `:app:baselineprofile`, los
+  instala, y corre `BaselineProfileGenerator`: abre Inicio y pasa por las pestañas de los pilares.
+- Tarda unos 8 minutos. Al terminar copia `baseline-prof.txt` y `startup-prof.txt` a `src/main`;
+  esos dos archivos van en el repositorio.
+- **Respalda antes la base del teléfono** (ver abajo). `gradle.properties` tiene
+  `android.injected.androidTest.leaveApksInstalledAfterRun=true` para que Gradle no desinstale el
+  app al terminar, que borraría sus datos, pero un respaldo no cuesta nada.
+- Después, desinstala la app de pruebas que deja: `adb uninstall com.hazlosano.baselineprofile`.
+
+Cuándo regenerarlo: cuando cambie mucho lo que se ve al abrir (una pantalla de Inicio nueva, otra
+navegación). Un perfil viejo no rompe nada; sólo deja de cubrir el código nuevo.
+
+### Respaldar la base del teléfono
+
+`run-as` sólo funciona con un APK **depurable**, así que primero se instala el de debug encima:
+
+```powershell
+adb install -r "C:\Users\<tú>\HazloSano-apks\hazlosano-1.0-<fecha>-<commit>.apk"
+adb exec-out run-as com.hazlosano cat databases/hazlosano.db > hazlosano.db
+```
+- `run-as <paquete>` ejecuta el comando **como si fuera el app**, con acceso a su carpeta privada.
+- `cat databases/hazlosano.db` lee la base; `exec-out` la manda a la computadora sin alterar los
+  bytes, y `>` la guarda en un archivo.
+
+Para restaurarla, con el APK de debug instalado y el app cerrado (todavía no se ha necesitado, así
+que estos tres comandos no se han probado en el teléfono):
+
+```powershell
+adb shell am force-stop com.hazlosano
+adb push hazlosano.db /data/local/tmp/hazlosano.db
+adb shell run-as com.hazlosano cp /data/local/tmp/hazlosano.db databases/hazlosano.db
+```
+
+## 8. Anotarlo
 
 En la bitácora de la feature: el teléfono y su Android, qué APK (commit y variante), las cinco
 corridas, la mediana y la métrica usada (`TotalTime` o `WaitTime`).

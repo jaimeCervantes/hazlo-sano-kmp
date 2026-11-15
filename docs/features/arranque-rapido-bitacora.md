@@ -122,3 +122,78 @@ pantallas y librerías.
   recortar los ~200 ms restantes.
 - Slices 2 y 3 (permiso en Sueño, tema sin parpadeo) por comodidad más que por velocidad.
 - Slice 4 (skeletons) se descarta salvo que aparezca una espera visible: Inicio se pinta completo.
+
+## 2026-11-15 — Slice 5: perfil de arranque (se adelantó a los slices 2–4)
+
+**Objective.** Que Android precompile desde la instalación el código de abrir el app y de las
+pestañas de los pilares.
+
+**Decisions + rationale.**
+- **Se adelantó** a los slices 2–4 porque, medido el slice 1, era el único que prometía velocidad.
+- Módulo **`:app:baselineprofile`** (`com.android.test` + `androidx.baselineprofile` 1.5.0,
+  `benchmark-macro-junit4` 1.5.0). `BaselineProfileGenerator` concede el permiso de Actividad
+  Física (si no, su diálogo tapa las pestañas), abre Inicio y recorre Sueño, Alimentación,
+  Movimiento, Mente e Inicio. El tracker queda fuera: pide ubicación y arranca un servicio.
+- En `:app:androidApp`: plugin, `profileinstaller` 1.4.1 (instala el perfil también fuera de Play),
+  `mergeIntoMain = true` (un perfil para release y benchmark) y
+  `automaticGenerationDuringBuild = false` (necesita el teléfono; no puede ir en cada build).
+- **Proteger los datos del teléfono.** Las pruebas instrumentadas desinstalan el app al terminar, y
+  desinstalar borra la base. Antes de generar: respaldo de la base en
+  `C:\Users\HP\HazloSano-respaldos\2026-11-15-antes-de-perfil\` (5 salidas, 1 ruta, 1047 puntos, 3
+  noches), `android.injected.androidTest.leaveApksInstalledAfterRun=true` en `gradle.properties`, y
+  los tipos `nonMinified*`/`benchmark*` del plugin firmados con la llave de debug para instalarse
+  encima en vez de fallar.
+- La conexión de assets de Compose pasa a casar cualquier `merge<Variante>Assets`, porque el plugin
+  añade tipos de build propios.
+
+**Files touched.**
+- nuevo: `app/baselineprofile/` (build, manifest, `BaselineProfileGenerator.kt`),
+  `app/androidApp/src/main/generated/baselineProfiles/{baseline,startup}-prof.txt` (25 390 líneas
+  cada uno, 1265 de código de Hazlo Sano).
+- `settings.gradle.kts`, `build.gradle.kts`, `gradle/libs.versions.toml`, `gradle.properties`,
+  `app/androidApp/build.gradle.kts`.
+- docs: `docs/medir-arranque.md` (secciones 6 y 7), `features/arranque_rapido.feature` (slice 5
+  detallado; el historial real del escenario del slice 1 es de 5 salidas, no 12).
+
+**Key commands.**
+```
+adb exec-out run-as com.hazlosano cat databases/hazlosano.db > <respaldo>\hazlosano.db
+.\gradlew.bat :app:androidApp:generateBaselineProfile        # 8 min 34 s, BUILD SUCCESSFUL
+adb uninstall com.hazlosano.baselineprofile
+.\gradlew.bat :app:androidApp:assembleBenchmark
+adb install -r <apk benchmark con perfil>
+adb shell cmd package compile --reset com.hazlosano
+adb shell cmd package compile -f -m speed-profile com.hazlosano
+```
+
+**Validation results.** Mismo APK `benchmark` con perfil, `WaitTime`:
+
+| Estado | Corridas | Mediana |
+|---|---|---|
+| Recién instalado con adb | 1509, 747, 677, 694, 714 | 714 ms |
+| Compilado con el perfil | 628, 608, 574, 627, 633 | 627 ms |
+| Sin compilar (`--reset`) | 828, 730, 708, 718, 729 | 729 ms |
+| Compilado con el perfil | 819, 747, 634, 708, 585 | 708 ms |
+| Sin compilar (`--reset`), 9 corridas | — | 731 ms |
+| Compilado con el perfil, 9 corridas | — | 735 ms |
+
+**El perfil no mejora el arranque habitual en este teléfono**: la diferencia entre estados es menor
+que lo que varían las corridas (±100 ms). La primera apertura tras instalar con adb sigue en ~1.5 s,
+porque adb no aplica el perfil al instalar; Play sí.
+
+**Deviations.** Se esperaba un 20–40 % de mejora y no apareció. Hipótesis sin comprobar: en este
+teléfono el arranque lo dominan el sistema (crear el proceso, cargar las librerías nativas de
+MapLibre y Skia) más que el código Kotlin que el perfil precompila.
+
+**Follow-ups.**
+- Decidir si el perfil se queda: no cuesta nada al usuario y debería ayudar a la primera apertura
+  desde Play, pero añade un módulo y 8 minutos con el teléfono cada vez que se regenere.
+- Si se quiere bajar más: medir con Perfetto qué ocupa esos ~700 ms, en vez de suponerlo.
+
+**Recap.** El perfil se genera y viaja en el APK, sin tocar los datos del teléfono, pero en este
+teléfono no acelera el arranque habitual. Lo que sí lo hizo fue el slice 1: 4.4 s → ~0.7 s.
+
+**Próximos pasos (opciones).**
+- Quedarse con el perfil o quitarlo (decisión del usuario; está en su propio commit).
+- Slices 2 y 3: permiso en Sueño y tema sin parpadeo.
+- Un análisis con Perfetto del arranque, si 0.7 s todavía se siente lento.
