@@ -80,6 +80,11 @@
     <!-- Home -->
     <string name="home_feed_title">Tribe feed</string>
     <string name="home_failed_message">We couldn\'t load your home. Try again in a moment.</string>
+    <string name="sleep_permission_title">Track your sleep without lifting a finger</string>
+    <string name="sleep_permission_body">Hazlo Sano uses your phone\'s motion sensors to know when you fall asleep and wake up. It never records audio or video. It needs the Physical activity permission for that.</string>
+    <string name="sleep_permission_blocked_body">Without the Physical activity permission your sleep can\'t be tracked. Turn it on in your phone settings: Permissions › Physical activity › Allow.</string>
+    <string name="sleep_permission_activate">Turn on</string>
+    <string name="sleep_permission_open_settings">Open settings</string>
     <string name="sleep_failed_message">We couldn\'t read last night\'s rest.</string>
 
     <!-- The four pillars -->

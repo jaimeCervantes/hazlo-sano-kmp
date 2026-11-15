@@ -249,3 +249,53 @@ sobre MapLibre y Skia quedan **retiradas** por esta.
 **Próximos pasos (opciones).**
 - Slices 2 y 3: permiso en Sueño y tema sin parpadeo.
 - Regenerar el perfil cuando cambie mucho lo que se ve al abrir.
+
+## 2026-11-15 — Slice 2: el permiso de Actividad Física se pide en Sueño
+
+**Objective.** Que abrir el app no ponga un diálogo del sistema delante, y que el permiso se pida
+donde se entiende para qué es.
+
+**Decisions + rationale.**
+- **Una tarjeta en el pilar de Sueño, no un diálogo al entrar.** Explica para qué es (los sensores
+  de movimiento; no graba audio ni video) y pide el permiso al tocar «Activar». Un diálogo del sistema
+  que salta solo al cambiar de pestaña repetiría el problema del arranque en otro sitio.
+- **Tres estados** (`SleepPermissionState`): concedido (sin tarjeta), se puede pedir («Activar») y
+  bloqueado («Abrir ajustes»). Android no dice si un permiso está bloqueado: uno nunca pedido y uno
+  negado para siempre se ven igual. Se detecta al pedirlo; se recuerda mientras el app sigue abierta,
+  y tras reiniciarla el primer «Activar» vuelve a probar (si está bloqueado no sale diálogo y el
+  botón pasa a «Abrir ajustes»).
+- **`expect`/`actual`** como `BatteryExemption`: Android pide el permiso con
+  `rememberLauncherForActivityResult` y vuelve a mirarlo al volver de los ajustes
+  (`LifecycleResumeEffect`). iOS, web y escritorio no piden nada.
+- **Conceder arranca el monitor** desde la propia tarjeta. `MainActivity` ya sólo llama a
+  `SleepMonitor.startIfPermitted` tras el primer cuadro; los dos diálogos que tenía, con su texto
+  escrito en el código, desaparecen y el texto pasa al catálogo (es y en).
+- `SleepMonitor.hasPermission` reúne la comprobación, incluido que antes de Android 10 el permiso
+  venía concedido al instalar (antes, `MainActivity` lo daba por negado en esos teléfonos).
+
+**Files touched.**
+- shared common: `feature/sleep/ui/SleepTrackingPermission.kt`, `SleepPermissionCard.kt` (nuevos),
+  `SleepScreen.kt`, `composeResources/values{,-en}/strings.xml`.
+- shared actuals: `SleepTrackingPermission.{android,ios,js,jvm}.kt` (nuevos),
+  `data/sleep/SleepMonitor.kt`.
+- androidApp: `MainActivity.kt`.
+- tests: `jvmTest/feature/sleep/ui/PermisoEnSuenoTest.kt` (nuevo).
+
+**Key commands.**
+```
+.\gradlew.bat :app:shared:jvmTest --tests "com.hazlosano.feature.sleep.*" --tests "*StringCatalog*" --tests "*CommonTestNames*" :app:shared:compileAndroidMain :app:androidApp:compileDebugKotlin
+```
+
+**Validation results.** `PermisoEnSuenoTest` 4/4, las pruebas existentes del pilar de Sueño y del
+catálogo de textos en verde, Android compila.
+
+**Deviations.** El escenario «Conceder el permiso desde Sueño arranca el monitor» queda para
+comprobarlo en el teléfono: el diálogo es del sistema.
+
+**Follow-ups.** Probar en el teléfono los tres estados; para ver «se puede pedir» hay que quitar el
+permiso en Ajustes › Apps › Hazlo Sano › Permisos.
+
+**Recap.** El app abre sin diálogos; el permiso se pide desde Sueño con su explicación, y sin él el
+monitor no arranca.
+
+**Próximos pasos (opciones).** Slice 3 (abrir sin parpadeo).

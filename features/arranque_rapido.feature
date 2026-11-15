@@ -57,17 +57,78 @@ Feature: El app abre rápido en un teléfono lento
 
   # ─────── Slices futuros — se reordenan según lo medido ───────
 
-  @slice-2 @future
-  Scenario: El permiso de Actividad Física se pide al entrar a Sueño
+  # ─────── Slice 2 — el permiso de Actividad Física se pide en Sueño ───────
+
+  Note: el app ya no abre con un diálogo del sistema delante. El pilar de Sueño explica para qué
+  sirve el permiso y lo pide cuando se toca «Activar». Si Android ya no deja volver a pedirlo (se
+  negó dos veces), el botón lleva a los ajustes del app.
+
+  @slice-2
+  Scenario: Abrir el app no pide el permiso
     Given que nunca he dado el permiso de Actividad Física
     When abro el app
-    Then no se me pide nada hasta que entro al pilar de Sueño
+    Then no aparece ningún diálogo de permiso
+    And el monitor de sueño no arranca
 
-  @slice-3 @future
-  Scenario: La primera pantalla sale ya con el tema elegido
-    Given que elegí el tema oscuro
+  @slice-2
+  Scenario Outline: Lo que enseña el pilar de Sueño según el permiso
+    Given que el permiso de Actividad Física está <estado>
+    When entro al pilar de Sueño
+    Then <tarjeta>
+
+    Examples:
+      | estado                         | tarjeta                                                         |
+      | concedido                      | no hay tarjeta de permiso                                       |
+      | sin conceder, se puede pedir   | explica para qué es, con el botón «Activar»                     |
+      | negado sin poder volver a pedir | explica cómo activarlo en ajustes, con el botón «Abrir ajustes» |
+
+  @slice-2
+  Scenario Outline: Lo que hace cada botón de la tarjeta
+    Given la tarjeta de permiso con el botón <boton>
+    When lo toco
+    Then <resultado>
+
+    Examples:
+      | boton            | resultado                                        |
+      | «Activar»        | el sistema pregunta por Actividad Física          |
+      | «Abrir ajustes»  | se abren los ajustes de Hazlo Sano en el teléfono |
+
+  @slice-2 @androidTest
+  # Manual: el diálogo es del sistema.
+  Scenario: Conceder el permiso desde Sueño arranca el monitor
+    Given la tarjeta de permiso en el pilar de Sueño
+    When toco «Activar» y concedo el permiso
+    Then la tarjeta desaparece y el monitor de sueño arranca
+
+  # ─────── Slice 3 — abrir sin parpadeo ───────
+
+  Note: la ventana de Android se pintaba siempre clara (Theme.Material.Light) hasta que Compose
+  dibujaba, aunque el teléfono estuviera en modo oscuro. Y el tema y el idioma elegidos llegaban un
+  momento después del primer cuadro, así que el app se pintaba con los del sistema y luego cambiaba.
+
+  @slice-3 @androidTest
+  # Manual: la ventana la pinta el sistema antes que el app.
+  Scenario Outline: La ventana sale del color del modo del teléfono
+    Given el teléfono en modo <modo>
     When abro el app
-    Then la primera pantalla se pinta oscura, sin pasar por la clara
+    Then antes de que el app dibuje, el fondo ya es <fondo>
+
+    Examples:
+      | modo   | fondo                 |
+      | claro  | crema (#FAF7F1)       |
+      | oscuro | casi negro (#101410)  |
+
+  @slice-3
+  Scenario Outline: El app no se pinta hasta saber el tema y el idioma elegidos
+    Given que elegí el tema <tema> y el idioma <idioma>
+    When abro el app
+    Then la primera pantalla que se pinta ya tiene el tema <tema> y el idioma <idioma>
+
+    Examples:
+      | tema    | idioma  |
+      | oscuro  | inglés  |
+      | claro   | español |
+      | sistema | sistema |
 
   @slice-4 @future
   Scenario: Lo que tarda en llegar se reserva con un skeleton

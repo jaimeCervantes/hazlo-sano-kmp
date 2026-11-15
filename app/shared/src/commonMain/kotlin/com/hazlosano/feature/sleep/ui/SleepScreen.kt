@@ -72,9 +72,13 @@ fun SleepScreen(
     onCardClick: (() -> Unit)? = null,
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val permission = rememberSleepTrackingPermission()
 
     SleepDashboardContent(
         state = uiState,
+        permissionState = permission.state,
+        onActivatePermission = permission::request,
+        onOpenPermissionSettings = permission::openSettings,
         highlights = highlights,
         catalogState = catalogState,
         onRetryCatalog = onRetryCatalog,
@@ -103,6 +107,10 @@ internal fun SleepDashboardContent(
     /** Por defecto no lleva a ninguna parte, para poder componer el panel suelto en un test. */
     onOpenInfo: () -> Unit = {},
     onRetry: () -> Unit = {},
+    /** Concedido por defecto: así los tests del resto del panel no tienen que pensar en él. */
+    permissionState: SleepPermissionState = SleepPermissionState.GRANTED,
+    onActivatePermission: () -> Unit = {},
+    onOpenPermissionSettings: () -> Unit = {},
 ) {
     // Se resuelve fuera del `LazyColumn` porque dentro ya no hay composición donde leer el tema.
     val sleepInk = PillarType.SLEEP.palette().ink
@@ -111,6 +119,19 @@ internal fun SleepDashboardContent(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(top = HazloSpaces.default, bottom = HazloSpaces.xl),
     ) {
+        // Arriba de todo: sin el permiso, el resumen de anoche nunca va a tener nada que contar.
+        if (permissionState != SleepPermissionState.GRANTED) {
+            item {
+                SleepPermissionCard(
+                    state = permissionState,
+                    onActivate = onActivatePermission,
+                    onOpenSettings = onOpenPermissionSettings,
+                    modifier = Modifier.padding(horizontal = HazloSpaces.gutter),
+                )
+            }
+            item { Spacer(modifier = Modifier.height(HazloSpaces.md)) }
+        }
+
         sleepSummary(
             state = state,
             onRefresh = onRefresh,

@@ -1,8 +1,12 @@
 package com.hazlosano.data.sleep
 
+import android.Manifest
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 import android.util.Log
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -30,6 +34,17 @@ object SleepMonitor {
     private var pendingIntent: PendingIntent? = null
 
     val isStarted: Boolean get() = started
+
+    /** Antes de Android 10, Actividad Física no se pedía: venía concedido al instalar. */
+    fun hasPermission(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACTIVITY_RECOGNITION) ==
+            PackageManager.PERMISSION_GRANTED
+
+    /** Arranca sólo si ya hay permiso. Pedirlo es cosa del pilar de Sueño, no del arranque. */
+    fun startIfPermitted(context: Context) {
+        if (hasPermission(context)) start(context)
+    }
 
     /** No bloquea a quien llama: programar WorkManager y registrar Play Services van en [scope]. */
     fun start(context: Context) {

@@ -10,6 +10,11 @@
     <!-- Inicio -->
     <string name="home_feed_title">Feed de la Tribu</string>
     <string name="home_failed_message">No se pudo cargar tu inicio. Vuelve a intentarlo en un momento.</string>
+    <string name="sleep_permission_title">Mide tu sueño sin hacer nada</string>
+    <string name="sleep_permission_body">Hazlo Sano usa los sensores de movimiento de tu teléfono para saber cuándo duermes y cuándo despiertas. No graba audio ni video. Para eso necesita el permiso de Actividad Física.</string>
+    <string name="sleep_permission_blocked_body">Sin el permiso de Actividad Física no se puede medir tu sueño. Actívalo en los ajustes del teléfono: Permisos › Actividad física › Permitir.</string>
+    <string name="sleep_permission_activate">Activar</string>
+    <string name="sleep_permission_open_settings">Abrir ajustes</string>
     <string name="sleep_failed_message">No se pudo leer tu descanso de anoche.</string>
 
     <!-- Sleep summary card -->
