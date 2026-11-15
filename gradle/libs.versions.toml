@@ -37,6 +37,9 @@ maplibre = "11.5.1"
 maplibre-annotation = "3.0.2"
 maplibre-geojson = "6.0.1"
 
+# Cobertura de pruebas. Ver docs/pruebas.md.
+kover = "0.9.9"
+
 [libraries]
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 kotlin-testJunit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
@@ -93,6 +96,7 @@ maplibre-annotation = { module = "org.maplibre.gl:android-plugin-annotation-v9",
 maplibre-geojson = { module = "org.maplibre.gl:android-sdk-geojson", version.ref = "maplibre-geojson" }
 
 [plugins]
+kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }
 androidApplication = { id = "com.android.application", version.ref = "agp" }
 androidLibrary = { id = "com.android.library", version.ref = "agp" }
 androidTest = { id = "com.android.test", version.ref = "agp" }

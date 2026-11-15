@@ -2,6 +2,8 @@ rootProject.name = "HazloSano"
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 pluginManagement {
+    // Plugins propios (coberturaDelCambio). Ver build-logic/ y docs/pruebas.md.
+    includeBuild("build-logic")
     repositories {
         google {
             mavenContent {

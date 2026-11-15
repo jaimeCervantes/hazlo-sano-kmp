@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.androidKotlinMultiplatformLibrary)
+    alias(libs.plugins.kover)
 }
 
 kotlin {
@@ -28,6 +29,18 @@ kotlin {
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
+        }
+    }
+}
+
+// Cobertura (docs/pruebas.md). El mínimo es lo medido el 2026-11-15 (75.4 %), redondeado hacia
+// abajo: sólo se sube. Bajarlo tiene que ser un cambio deliberado, visible en el diff.
+kover {
+    reports {
+        verify {
+            rule("Cobertura de líneas de core") {
+                minBound(75)
+            }
         }
     }
 }

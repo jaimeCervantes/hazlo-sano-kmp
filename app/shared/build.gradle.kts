@@ -8,6 +8,7 @@ plugins {
     alias(libs.plugins.composeHotReload)
     alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.sqldelight)
+    alias(libs.plugins.kover)
 }
 
 sqldelight {
@@ -136,5 +137,27 @@ kotlin {
 tasks.withType<Test>().configureEach {
     listOf("trace", "route").forEach { name ->
         System.getProperty(name)?.let { systemProperty(name, it) }
+    }
+}
+
+// Cobertura (docs/pruebas.md). Se excluye sólo lo que no escribimos: el código que generan
+// SQLDelight y los recursos de Compose, y las vistas previas. El mismo filtro está en la raíz.
+kover {
+    reports {
+        filters {
+            excludes {
+                packages("com.hazlosano.data.db.shared", "hazlosano.app.shared.generated.resources")
+                classes("com.hazlosano.data.db.*Queries*", "com.hazlosano.data.db.*Entity", "com.hazlosano.data.db.HazloSanoDatabase*")
+                classes("*ComposableSingletons*")
+                annotatedBy("*.Preview")
+            }
+        }
+        // Lo medido el 2026-11-15 (57.5 %; el código Android, sin ninguna prueba, en 0 %), redondeado
+        // hacia abajo: sólo se sube.
+        verify {
+            rule("Cobertura de líneas de app/shared") {
+                minBound(57)
+            }
+        }
     }
 }
