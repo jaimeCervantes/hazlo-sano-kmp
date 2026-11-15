@@ -1,0 +1,141 @@
+# Medir cuánto tarda el app en abrir
+
+Cómo se midió el arranque en `docs/features/arranque-rapido-bitacora.md`, para poder repetirlo
+después de cualquier cambio y comparar con números en vez de con la sensación.
+
+## Antes de empezar
+
+- El teléfono conectado por USB con la **depuración USB** activada (Ajustes → Opciones de
+  desarrollador). `adb` viene con las platform-tools del SDK de Android.
+- **Mide la versión que se va a usar, no la de depuración.** Un APK de debug es depurable y sin R8,
+  y Android no lo optimiza: en el teléfono de pruebas tardó 4.4 s frente a 0.64 s de `benchmark`.
+  Medir debug sólo dice cuánto tarda debug.
+- **La primera apertura después de instalar no cuenta** para comparar: Android todavía no compiló
+  nada. Anótala aparte, porque es la que vive quien acaba de instalar.
+
+## 1. Comprobar qué está conectado e instalado
+
+```powershell
+adb devices
+```
+Lista los teléfonos que `adb` ve. Cada línea es `<número de serie>  device`. Si dice `unauthorized`,
+acepta el aviso en el teléfono; si no sale nada, revisa el cable y la depuración USB.
+
+```powershell
+adb shell getprop ro.product.model
+adb shell getprop ro.build.version.release
+```
+- `adb shell <comando>` ejecuta `<comando>` dentro del teléfono.
+- `getprop <propiedad>` lee una propiedad del sistema: `ro.product.model` es el modelo y
+  `ro.build.version.release` la versión de Android. Sirve para anotar en qué se midió.
+
+```powershell
+adb shell pm list packages | Select-String hazlo
+```
+- `pm` es el gestor de paquetes de Android; `list packages` lista los ids de las apps instaladas.
+- `Select-String hazlo` (PowerShell; en bash, `grep hazlo`) deja sólo las líneas que contienen
+  "hazlo".
+
+```powershell
+adb shell dumpsys package com.hazlosano | Select-String "versionName|lastUpdateTime|pkgFlags"
+```
+- `dumpsys package <id>` vuelca todo lo que Android sabe de esa app.
+- `versionName` es la versión, `lastUpdateTime` cuándo se instaló (para saber **qué** APK es), y
+  `pkgFlags` contiene `DEBUGGABLE` si es una versión de depuración. Si no aparece, es release o
+  `benchmark`.
+
+```powershell
+adb shell cmd package resolve-activity --brief com.hazlosano.tracker
+```
+Dice qué pantalla abre el ícono de esa app, con la forma `<paquete>/<actividad>`, que es lo que pide
+`am start`. Para Hazlo Sano es `com.hazlosano/.MainActivity`; el punto inicial abrevia el paquete.
+
+## 2. Instalar la versión a medir
+
+```powershell
+adb install -r "C:\Users\<tú>\HazloSano-apks\hazlosano-1.0-2026-11-15-23b067a-benchmark.apk"
+```
+- `install <apk>` instala el APK que está en la computadora.
+- `-r` **reemplaza** la app existente conservando sus datos. Sólo funciona si la firma es la misma:
+  debug y `benchmark` usan la llave de debug de esta computadora, así que pasan de una a otra sin
+  perder el historial. Con otra firma falla con `INSTALL_FAILED_UPDATE_INCOMPATIBLE`; **no
+  desinstales para salir del paso**, porque desinstalar borra los datos.
+
+## 3. Medir un arranque en frío
+
+```powershell
+adb shell am start -S -W com.hazlosano/.MainActivity
+```
+- `am` es el gestor de actividades; `start <paquete>/<actividad>` abre esa pantalla, como tocar el
+  ícono.
+- `-S` **detiene el proceso antes** de abrir. Sin él, si el app estaba en memoria, se mide un
+  arranque en caliente, que es mucho más rápido y no es lo que se quiere comparar.
+- `-W` **espera** a que la pantalla termine de abrirse e imprime los tiempos.
+
+La salida trae:
+
+| Línea | Qué significa |
+|---|---|
+| `Status: ok` | Abrió. Otro valor es un error |
+| `LaunchState: COLD` | Arranque en frío (proceso nuevo). `UNKNOWN` lo dan algunos fabricantes, que no lo informan |
+| `TotalTime` | Desde que se pidió abrir hasta el primer cuadro del app. **Es la métrica preferida** |
+| `WaitTime` | Lo mismo más lo que tardó el sistema en atender la petición. Se usa cuando no hay `TotalTime` |
+
+El teléfono de pruebas (`A40`, Android 15) da `LaunchState: UNKNOWN` y no da `TotalTime`, así que la
+bitácora usa `WaitTime`. Compara siempre la misma métrica.
+
+### Otra fuente: la línea `Displayed` del log
+
+```powershell
+adb logcat -c
+adb shell am start -S -W com.hazlosano/.MainActivity
+adb logcat -d -s ActivityTaskManager:I
+```
+- `logcat` es el registro del sistema. `-c` lo **vacía**, para que lo que se lea después sea sólo de
+  este arranque.
+- `-d` imprime lo que hay y termina (sin `-d` se queda escuchando).
+- `-s ActivityTaskManager:I` filtra: sólo la etiqueta `ActivityTaskManager`, desde el nivel `I`
+  (información). Ahí sale `Displayed com.hazlosano/.MainActivity: +642ms`.
+
+Algunos fabricantes no escriben esa línea; en el teléfono de pruebas no sale.
+
+## 4. Repetir y quedarse con la mediana
+
+Un solo arranque no dice nada: varía con lo que el teléfono esté haciendo. Se hacen **cinco**, con
+pausas, y se compara la **mediana** (el valor del medio una vez ordenados), que no se deja arrastrar
+por una corrida rara como lo haría el promedio.
+
+```powershell
+for ($i = 1; $i -le 5; $i++) {
+    adb shell am start -S -W com.hazlosano/.MainActivity | Select-String "WaitTime|TotalTime"
+    Start-Sleep -Seconds 3
+    adb shell input keyevent KEYCODE_HOME
+    Start-Sleep -Seconds 2
+}
+```
+- `for (...)` repite el bloque cinco veces.
+- `Start-Sleep -Seconds 3` deja que el app termine de cargar antes de salir de ella.
+- `input keyevent KEYCODE_HOME` simula pulsar el botón de inicio, para que cada corrida empiece con
+  el app en segundo plano, igual que la anterior.
+
+Para el tracker, cambia el componente por `com.hazlosano.tracker/com.hazlosano.app.MainActivity`.
+
+## 5. Comprobar que el arranque rápido no esconde un fallo
+
+Un app que se cierra al abrir también "arranca rápido". Después de medir:
+
+```powershell
+adb logcat -d -b crash
+adb logcat -d | Select-String "FATAL|AndroidRuntime|ClassNotFound|NoSuchMethod|MissingResource"
+adb exec-out screencap -p > inicio.png
+```
+- `-b crash` lee el búfer de **cierres inesperados**; vacío es lo esperado.
+- La segunda línea busca en el log los errores típicos de una versión con R8: una clase o un método
+  que R8 quitó porque sólo se usaba por reflexión, o un recurso que no llegó al APK.
+- `exec-out screencap -p` hace una captura de pantalla y la manda a la computadora como PNG
+  (`exec-out`, a diferencia de `shell`, no altera los bytes). Ábrela y mira que Inicio esté completo.
+
+## 6. Anotarlo
+
+En la bitácora de la feature: el teléfono y su Android, qué APK (commit y variante), las cinco
+corridas, la mediana y la métrica usada (`TotalTime` o `WaitTime`).

@@ -135,8 +135,7 @@ fijo en `1.0` desde el primer día: **dos APK cualesquiera eran indistinguibles.
 firmada con la llave de debug, y `archiveBenchmarkApk` la archiva igual, con `-benchmark` al final
 del nombre. Se instala **encima** del APK de debug sin perder datos, porque la firma es la misma.
 
-- Es la que se mide (`adb shell am start -S -W com.hazlosano/.MainActivity`) y la que se siente como
-  el app real: el APK de debug arranca varias veces más lento porque ART no optimiza un app
+- Es la que se mide —paso a paso en `docs/medir-arranque.md`— y la que se siente como el app real: el APK de debug arranca varias veces más lento porque ART no optimiza un app
   depurable.
 - R8 puede romper lo que se usa por reflexión. Si algo falla sólo en `benchmark`, la regla que falta
   va en `app/androidApp/proguard-rules.pro`, con su motivo.
