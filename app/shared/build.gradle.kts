@@ -23,6 +23,11 @@ kotlin {
         namespace = "com.hazlosano.shared"
         compileSdk = libs.versions.android.compileSdk.get().toInt()
         minSdk = libs.versions.android.minSdk.get().toInt()
+        // Recursos Android propios: el icono de la notificación de grabación, que el sistema pide
+        // como drawable y no puede venir de los recursos de Compose.
+        androidResources {
+            enable = true
+        }
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_11)
         }

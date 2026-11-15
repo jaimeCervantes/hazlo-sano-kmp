@@ -156,7 +156,8 @@ class MovementRecordingService : Service() {
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Grabando tu movimiento")
             .setContentText(state.summary())
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setSmallIcon(com.hazlosano.shared.R.drawable.ic_stat_hazlo_sano)
+            .setColor(NOTIFICATION_ACCENT)
             .setOngoing(true)
             .setSilent(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
@@ -181,6 +182,9 @@ class MovementRecordingService : Service() {
     companion object {
         private const val CHANNEL_ID = "movement_recording"
         private const val NOTIFICATION_ID = 2001
+
+        /** El verde de marca (`BrandGreen600`), con el que Android tiñe el icono y el nombre. */
+        private const val NOTIFICATION_ACCENT = 0xFF538F39.toInt()
         private const val ACTION_START = "com.hazlosano.movement.START_RECORDING"
         private const val ACTION_STOP = "com.hazlosano.movement.STOP_RECORDING"
         private const val ACTION_RESUME = "com.hazlosano.movement.RESUME_RECORDING"
