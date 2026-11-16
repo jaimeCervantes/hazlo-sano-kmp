@@ -37,6 +37,7 @@ plugins {
 include(":app:androidApp")
 include(":app:baselineprofile")
 include(":app:desktopApp")
+include(":app:e2e")
 include(":app:shared")
 include(":app:webApp")
 include(":core")

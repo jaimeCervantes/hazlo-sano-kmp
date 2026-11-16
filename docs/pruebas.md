@@ -31,8 +31,8 @@ Los comandos son de PowerShell en Windows, desde la raíz del repositorio. En ma
 | **Unitarias** | Reglas de negocio, casos de uso, ViewModels, lógica pura | `kotlin.test`, `kotlinx-coroutines-test` | Computadora | Segundos | ~480 pruebas (`core`, `app/shared` commonTest) |
 | **Unitarias de Android** | Código de `androidMain` (servicio, permisos) sin dispositivo | Robolectric | Computadora | Segundos | 22 pruebas (`app/shared` androidHostTest) + las de commonTest otra vez, sobre Android |
 | **Integración** | Piezas reales juntas: SQLDelight con su base, pantallas Compose | Driver SQLite en memoria, `runComposeUiTest` | Computadora (JVM) | Segundos–minuto | ~210 pruebas (`app/shared` jvmTest) |
-| **Instrumentación** | Código Android en un Android real: muerte del proceso, SQLite de Android | `androidx.test` | Emulador de Gradle | Minutos | Slice 4 |
-| **E2E** | Lo que hace una persona: abrir, tocar, diálogos del sistema | UiAutomator | Emulador de Gradle | Minutos | Slice 5 |
+| **Instrumentación** | Código Android en un Android real: SQLite de Android, servicios | `androidx.test` | Emulador de Gradle | Minutos | 2 pruebas (`app/androidApp` androidTest) |
+| **E2E** | Lo que hace una persona y lo que hace el sistema: tocar, matar el proceso | UiAutomator, `adb shell` | Emulador de Gradle | Minutos | 1 prueba (`app/e2e`); más en el slice 5 |
 | **Rendimiento** | Cuánto tarda en abrir | Macrobenchmark | **El teléfono lento** | Minutos | Generador del perfil; benchmark en el slice 6 |
 
 ### Por qué tiene esta forma
@@ -233,8 +233,71 @@ de Robolectric.
 
 ## 4. Pruebas en dispositivo
 
-Las capas de instrumentación, E2E y rendimiento llegan en los slices 4–6 de
-`docs/features/pruebas-y-cobertura.md`; sus comandos se añaden aquí cuando existan. Mientras tanto:
+### El emulador gestionado por Gradle
+
+Las pruebas de instrumentación y E2E corren en un emulador que **Gradle descarga, arranca sin
+ventana, usa y apaga**. Está declarado en `app/androidApp/build.gradle.kts` y en
+`app/e2e/build.gradle.kts` con el nombre `pixel6Api35`: un Pixel 6 con Android 15 (API 35), como el
+teléfono de pruebas, con la imagen **Google APIs**. Se eligió esa imagen y no la de Google Play porque
+deja ser root, y la prueba de muerte del proceso lo necesita.
+
+- La primera vez descarga la imagen (~1.5 GB) a la carpeta del SDK de Android. Las siguientes,
+  sólo arranca.
+- Necesita la aceleración de hardware de Windows (Hypervisor / WHPX), la misma que el emulador de
+  Android Studio.
+- No toca el teléfono ni sus datos: el emulador se crea limpio cada vez.
+
+El nombre de la tarea es `<emulador><Variante>AndroidTest`:
+
+```
+.\gradlew.bat :app:androidApp:pixel6Api35DebugAndroidTest
+.\gradlew.bat :app:e2e:pixel6Api35DebugAndroidTest
+```
+
+- `pixel6Api35`: el nombre del emulador declarado en `managedDevices`.
+- `Debug`: la variante del app que se instala.
+- `AndroidTest`: correr las pruebas instrumentadas de ese módulo.
+- Para correr las dos en una sola vez: `.\gradlew.bat pixel6Api35DebugAndroidTest` (sin módulo,
+  Gradle la busca en todos).
+- El reporte queda en
+  `<módulo>/build/reports/androidTests/managedDevice/debug/pixel6Api35/index.html`.
+
+**No van dentro de `check`**: tardan minutos, y `check` es lo que se corre en cada cambio. Se corren
+cuando se toca lo que prueban: el servicio de grabación, las migraciones, la navegación del arranque.
+
+### Instrumentación (`app/androidApp/src/androidTest`)
+
+Corre **dentro del proceso del app**, con su código y su contexto. Sirve para lo que sólo un Android
+real responde. Hoy: las migraciones `.sqm` sobre el SQLite del sistema, aplicadas por
+`SQLiteOpenHelper` como en un app que se actualiza (`AndroidMigrationsTest`). Usa sus propios archivos
+de base, nunca `hazlosano.db`.
+
+### E2E (`app/e2e`)
+
+Un módulo aparte que maneja el app **desde fuera**: UiAutomator toca la pantalla como una persona y
+`adb shell` hace lo que haría el sistema. Corre en su propio proceso (*self-instrumenting*), por eso
+puede matar el del app y seguir viva para ver qué pasa después.
+
+- `RecordingSurvivesProcessDeathTest`: empieza una salida desde el tracker, vuelve al inicio del
+  teléfono, mata el proceso con `kill -9` como root (como el *low memory killer*), y comprueba que
+  Android levanta el servicio solo, en primer plano, y que la duración sigue contando desde el
+  principio.
+- Antes de empezar concede los permisos con `pm grant`, saca el app del ahorro de batería con
+  `dumpsys deviceidle whitelist +com.hazlosano` y pone el app en español con
+  `cmd locale set-app-locales com.hazlosano --locales es-MX`: el emulador viene en inglés y las
+  pruebas buscan los textos que ve quien usa el app.
+
+**Lo frágil del emulador, y cómo lo maneja la prueba.** Recién arrancado, el emulador va saturado:
+Play Services se pone al día y hasta System UI muestra «isn't responding». La prueba contesta «Wait»
+a esos avisos y lo anota en el registro con la etiqueta `HazloSanoE2E`. Las esperas son de 45 s porque
+el APK de debug tarda en pintar su primera pantalla. Para volver a correrla aunque nada haya cambiado,
+añade `--rerun`: Gradle da por buena una prueba de dispositivo que ya pasó con las mismas entradas.
+
+**En un teléfono conectado** (`connectedDebugAndroidTest`) la de muerte del proceso falla diciendo
+que no pudo matar el proceso: un teléfono normal no deja ser root. Las de instrumentación sí corren,
+pero respalda antes la base (abajo).
+
+### Rendimiento
 
 - **Rendimiento a mano:** `docs/medir-arranque.md`, con cada comando de `adb` explicado.
 - **Regenerar el perfil de arranque:** `.\gradlew.bat :app:androidApp:generateBaselineProfile`,

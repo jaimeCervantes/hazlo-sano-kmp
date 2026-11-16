@@ -42,13 +42,15 @@ before starting the matching kind of task; that reading is mandatory, not option
 - Do not introduce another package manager or build system unless the task explicitly requires it.
 
 ## Repository structure
-- `settings.gradle.kts` declares the included modules: `:app:androidApp`, `:app:desktopApp`, `:app:shared`, `:app:webApp`, `:core`, and `:server`.
+- `settings.gradle.kts` declares the included modules: `:app:androidApp`, `:app:baselineprofile`, `:app:e2e`, `:app:desktopApp`, `:app:shared`, `:app:webApp`, `:core`, and `:server`.
 - `gradle/libs.versions.toml` is the source of truth for dependency and plugin versions.
 - `app/` contains thin platform entry-point modules — one per target:
   - `app/androidApp/` — Android application (MainActivity, manifest, resources).
   - `app/desktopApp/` — Desktop JVM application (main function, native distribution config).
   - `app/webApp/` — Web browser application (ComposeViewport entry, index.html).
   - `app/iosApp/` — SwiftUI host and Xcode project (not a Gradle module).
+  - `app/baselineprofile/` — generates the startup profile on the connected phone (`docs/medir-arranque.md`).
+  - `app/e2e/` — end-to-end tests with UiAutomator, run on the Gradle-managed emulator (`docs/pruebas.md`).
 - `core/` contains target-neutral domain logic: models, repository interfaces, and use cases. No Compose, no SQLDelight, no platform APIs.
 - `core/src/commonMain/` holds business contracts, pure data classes, and reusable use cases shared between client and server.
 - `app/shared/` contains Compose Multiplatform UI, data layer implementations, and platform adapters. Client-only. Depends on `:core`.
@@ -183,6 +185,10 @@ It is currently used in about a third of the places it should be.
 - `.\gradlew.bat changeCoverage` — cobertura de las líneas nuevas o modificadas contra `main`;
   ver `docs/pruebas.md`.
 - `.\gradlew.bat -p build-logic test` — cuando se toque `build-logic/`.
+- `.\gradlew.bat pixel6Api35DebugAndroidTest` — instrumentación (`app/androidApp/src/androidTest`) y
+  E2E (`app/e2e`) en el emulador que Gradle gestiona. Tarda minutos y no está en `check`: córrelo
+  cuando toques el servicio de grabación, las migraciones o el arranque. Ver `docs/pruebas.md`,
+  sección 4.
 - `.\gradlew.bat :app:desktopApp:check`
 - `.\gradlew.bat :app:webApp:check`
 - `.\gradlew.bat :server:run`

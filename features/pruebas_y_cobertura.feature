@@ -102,11 +102,30 @@ Feature: Cada cambio llega con sus pruebas, y se puede comprobar
     Then MovementRecordingService tiene 89 de sus 92 líneas cubiertas
     And changeCoverage ya no lista androidMain como sin medir
 
-  @slice-4 @future @androidTest
+  # ─────── Slice 4 — instrumentación en emulador ───────
+
+  Note: Corren en un emulador que Gradle descarga, arranca sin ventana y apaga (Android 15, Google
+  APIs). No usan el teléfono personal ni sus datos.
+
+  @slice-4 @androidTest
+  Scenario: Las migraciones funcionan sobre el SQLite de Android
+    Given una base que se quedó en la versión 1
+    When el app la abre con su driver de Android
+    Then queda en la versión actual con las mismas tablas y columnas que una instalación nueva
+
+  @slice-4 @androidTest
+  Scenario: La salida en curso escrita en disco sigue ahí al reabrir la base
+    Given una salida con 120 puntos escrita en una base migrada
+    When se cierra y se vuelve a abrir, como haría un proceso nuevo
+    Then están los 120 puntos, la ruta y la hora de inicio
+
+  @slice-4 @androidTest
   Scenario: La grabación sobrevive en un Android real a que maten el proceso
-    Given una grabación en el emulador con 120 puntos simulados
-    When se mata el proceso del app
-    Then el servicio vuelve y sigue con los 120 puntos y la misma hora de inicio
+    Given que permití que el app no se duerma por ahorro de batería
+    And que grabo una salida desde el tracker y vuelvo al inicio del teléfono
+    When el sistema mata el proceso del app sin avisar
+    Then Android vuelve a levantar el servicio en otro proceso y en primer plano, sin abrir el app
+    And al abrir el app la duración sigue contando desde que empezó la salida
 
   @slice-5 @future @androidTest
   Scenario: Abrir sin permiso y concederlo desde Sueño, como una persona

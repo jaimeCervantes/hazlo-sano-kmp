@@ -263,3 +263,67 @@ comprobaba `> 30`, por eso pasaba. Corregirlo es un cambio de comportamiento: qu
 - Sólo se tocaron pruebas: `changeCoverage` no cambia respecto al slice 3.
 
 **Recap.** `core` queda casi entero cubierto, y la regla del ratchet impide que vuelva a bajar.
+
+## 2026-11-16 — Slice 4: instrumentación en emulador
+
+**Objective.** Probar en un Android real lo que Robolectric no reproduce: las migraciones sobre el
+SQLite del sistema, y que Android vuelva a levantar el servicio de grabación cuando mata el proceso.
+
+**Decisions + rationale.**
+- **Emulador gestionado por Gradle** `pixel6Api35` (Pixel 6, API 35 como el teléfono, x86_64),
+  declarado en `app/androidApp` y en `app/e2e`. Imagen **Google APIs** y no Play: deja ser root, y
+  matar el proceso como el *low memory killer* (`kill -9`) lo necesita. La descarga fue de ~1.5 GB.
+- **Migraciones** en `app/androidApp/src/androidTest` (`AndroidMigrationsTest`, 2 pruebas): una base
+  dejada en `user_version = 1` y abierta con `AndroidSqliteDriver` llega al esquema de una instalación
+  nueva, tabla por tabla y columna por columna. Además, una salida de 120 puntos escrita en esa base
+  sigue ahí tras cerrarla y reabrirla. Usa sus propios archivos y nunca `hazlosano.db`.
+- **Muerte del proceso** en un módulo nuevo, **`:app:e2e`** (`com.android.test`, *self-instrumenting*,
+  UiAutomator). Tiene que correr fuera del proceso del app para sobrevivir a matarlo. El roadmap ponía
+  ese módulo en el slice 5; se adelantó porque esta prueba no se puede escribir de otra forma.
+- La prueba concede los permisos con `pm grant`, saca el app del ahorro de batería
+  (`dumpsys deviceidle whitelist`) y pone el app en español (`cmd locale set-app-locales`).
+  **Prueba el caso en que la persona aceptó «Permitir» en el aviso de batería**: estar en esa lista
+  es lo que deja a un servicio relanzado volver a primer plano con ubicación.
+- La continuidad se comprueba con la duración que marca el tracker: después de matar el proceso tiene
+  que valer al menos lo de antes más el tiempo fuera. Una salida que volviera a empezar marcaría casi 0.
+
+**Lo que costó (y quedó resuelto en la prueba).**
+- El emulador recién arrancado va saturado: hasta System UI deja de responder. La prueba contesta
+  «Wait» a esos avisos y los anota en el registro (`HazloSanoE2E`), en vez de fallar por ellos. Si el
+  que no responde es Hazlo Sano y la prueba falla, el fallo lleva la traza de su hilo principal.
+- El APK de debug tarda más de 15 s en pintar su primera pantalla en el emulador: las esperas son de
+  45 s.
+- `dumpsys` abrevia el nombre del servicio (`com.hazlosano/.data.movement…`), y el reloj de la barra de
+  estado también tiene forma de duración: la búsqueda se limita al paquete del app.
+- Si el servicio no vuelve, el fallo trae las líneas del registro del sistema sobre el app.
+
+**Files touched.**
+- `app/androidApp/build.gradle.kts` (runner, `managedDevices`, dependencias de `androidTest`),
+  `app/androidApp/src/androidTest/kotlin/com/hazlosano/AndroidMigrationsTest.kt`.
+- `app/e2e/` (nuevo): `build.gradle.kts`,
+  `src/main/kotlin/com/hazlosano/e2e/RecordingSurvivesProcessDeathTest.kt`.
+- `settings.gradle.kts`, `gradle/libs.versions.toml` (`androidx.test:runner` 1.7.0, UiAutomator 2.3.0).
+- `docs/pruebas.md` (sección 4), `AGENTS.md`, `features/pruebas_y_cobertura.feature`.
+
+**Key commands.**
+```
+.\gradlew.bat :app:androidApp:pixel6Api35DebugAndroidTest
+.\gradlew.bat :app:e2e:pixel6Api35DebugAndroidTest --rerun
+.\gradlew.bat pixel6Api35DebugAndroidTest
+```
+
+**Validation results.**
+- `AndroidMigrationsTest`: 2 de 2 pasan.
+- `RecordingSurvivesProcessDeathTest`: las últimas 5 corridas seguidas, en verde. Antes de que la
+  prueba contestara los avisos de "no responde", 2 de 6 fallaron por el emulador saturado.
+- Una corrida intermedia falló porque el servicio no estaba a los 90 s, sin registro que dijera por
+  qué. No se repitió en las 5 siguientes. Si vuelve a pasar, el fallo trae ahora el registro.
+- Primera corrida con descarga: 11 min. Las siguientes, 3–6 min por módulo.
+
+**Follow-ups.**
+- Sin la excepción de batería, Android 12+ puede prohibir al servicio relanzado volver a primer plano:
+  el código se apaga y deja lo escrito para que el app lo retome al abrirse. Ese camino merece su
+  propia prueba E2E (slice 5).
+
+**Recap.** Ya está probado en un Android real que la grabación sobrevive a que el sistema mate el
+proceso. Antes sólo se había visto a mano en el teléfono.

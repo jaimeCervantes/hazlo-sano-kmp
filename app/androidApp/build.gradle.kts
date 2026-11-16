@@ -20,6 +20,23 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
         versionName = "1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    // El emulador de las pruebas instrumentadas (docs/pruebas.md). Gradle lo descarga, lo arranca sin
+    // ventana, corre las pruebas y lo apaga: `.\gradlew.bat :app:androidApp:pixel6Api35DebugAndroidTest`.
+    // Android 15 como el teléfono de pruebas; Google APIs y no Play porque esa imagen deja ser root,
+    // que `:app:e2e` necesita para matar el proceso como lo hace Android.
+    testOptions {
+        managedDevices {
+            allDevices {
+                create<com.android.build.api.dsl.ManagedVirtualDevice>("pixel6Api35") {
+                    device = "Pixel 6"
+                    apiLevel = 35
+                    systemImageSource = "google"
+                    testedAbi = "x86_64"
+                }
+            }
+        }
     }
     packaging {
         resources {
@@ -62,6 +79,14 @@ dependencies {
     // Instala el perfil de arranque también cuando el APK no llega por Play (adb, Drive).
     implementation(libs.androidx.profileinstaller)
     baselineProfile(projects.app.baselineprofile)
+
+    androidTestImplementation(libs.androidx.testRunner)
+    androidTestImplementation(libs.androidx.testExt.junit)
+    androidTestImplementation(libs.kotlin.testJunit)
+    // Lo que :app:shared usa por dentro (`implementation`) y la prueba de migraciones toca directo.
+    androidTestImplementation(projects.core)
+    androidTestImplementation(libs.sqldelight.android.driver)
+    androidTestImplementation(libs.kotlinx.coroutines.core)
 }
 
 baselineProfile {
