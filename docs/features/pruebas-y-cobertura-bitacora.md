@@ -216,3 +216,50 @@ computadora en segundos, y cuenta en la cobertura. Lo único que queda "sin medi
 módulos de entrada y `build-logic`.
 
 **Próximos pasos (opciones).** Slice 4 (instrumentación en emulador) o slice 2 (huecos de `core`).
+
+## 2026-11-15 — Slice 2: huecos de core
+
+**Objective.** Que la lógica pura de `core` sin pruebas tenga las suyas, partiendo del reporte por
+archivo de Kover (75.4 %).
+
+**Decisions + rationale.**
+- **Las pruebas de `GetSleepAnalysisUseCase` y `GetSleepHistoryUseCase` vivían en `app/shared`.**
+  Probaban código de `core`, pero Kover mide cada módulo con sus propias pruebas: esas 108 líneas
+  contaban como no cubiertas. Se movieron a `core/commonTest` con `git mv`; la única dependencia de
+  `app/shared` (`currentEpochMilliseconds`) se cambió por `Clock.System.now()`.
+- Al historial le faltaban las ramas de la tendencia (empeorando, estable, con 2–3 noches, una sola
+  noche) y la eficiencia de una noche con despertares.
+- Pruebas nuevas: `ExportRouteAsGpxUseCase` (nombre de archivo saneado, ruta inexistente o sin
+  puntos), `SearchCatalogUseCase`, `SearchProductsUseCase` y `GetProductsByCategoryUseCase`,
+  `GetSessionsUseCase`, `GetHomeContentUseCase` y `sampledForPreview`.
+- Lo que queda sin cubrir no se persigue: los métodos `$default` que Kotlin genera para los
+  parámetros por omisión de las interfaces (`CatalogRepository`, `ProductRepository`…) y
+  `HazloSeller`, un modelo que sólo usa `app/shared`.
+- Los nombres de prueba en `commonTest` no pueden llevar comas: compilan en JVM pero no para iOS.
+
+**Hallazgo (no corregido en este slice).** `GetSleepHistoryUseCase.computeConsistency` calcula la
+desviación estándar de los **instantes absolutos** de inicio de cada noche, no de la hora del día. Dos
+noches que empiezan a las 22:00 en días seguidos dan ~720 min de "inconsistencia" en vez de 0: la cifra
+de constancia del historial de Sueño siempre es enorme con más de una noche. La prueba existente sólo
+comprobaba `> 30`, por eso pasaba. Corregirlo es un cambio de comportamiento: queda propuesto.
+
+**Files touched.**
+- Movidos a `core/src/commonTest/.../domain/usecase/`: `GetSleepAnalysisUseCaseTest.kt`,
+  `GetSleepHistoryUseCaseTest.kt` (más casos).
+- Nuevos en `core/src/commonTest/`: `usecase/ProductUseCasesTest.kt`, `usecase/SearchCatalogUseCaseTest.kt`,
+  `usecase/GetHomeContentUseCaseTest.kt`, `feature/movement/usecase/ExportRouteAsGpxUseCaseTest.kt`,
+  `feature/movement/usecase/GetSessionsUseCaseTest.kt`, `feature/movement/model/TrackPreviewTest.kt`.
+- `core/build.gradle.kts` (`minBound` 75 → 97), `docs/pruebas.md`, `features/pruebas_y_cobertura.feature`.
+
+**Key commands.**
+```
+.\gradlew.bat :core:check :core:koverXmlReport
+.\gradlew.bat changeCoverage
+.\gradlew.bat test :core:check :app:shared:check :server:test :app:desktopApp:check :app:webApp:check --continue
+```
+
+**Validation results.**
+- `core`: **75.4 % → 97.3 %** (1031 de 1060 líneas); `minBound` a 97.
+- Sólo se tocaron pruebas: `changeCoverage` no cambia respecto al slice 3.
+
+**Recap.** `core` queda casi entero cubierto, y la regla del ratchet impide que vuelva a bajar.

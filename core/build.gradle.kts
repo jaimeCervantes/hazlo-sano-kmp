@@ -33,13 +33,13 @@ kotlin {
     }
 }
 
-// Cobertura (docs/pruebas.md). El mínimo es lo medido el 2026-11-15 (75.4 %), redondeado hacia
+// Cobertura (docs/pruebas.md). El mínimo es lo medido el 2026-11-15 (97.3 %, tras el slice 2 de pruebas-y-cobertura), redondeado hacia
 // abajo: sólo se sube. Bajarlo tiene que ser un cambio deliberado, visible en el diff.
 kover {
     reports {
         verify {
             rule("Cobertura de líneas de core") {
-                minBound(75)
+                minBound(97)
             }
         }
     }

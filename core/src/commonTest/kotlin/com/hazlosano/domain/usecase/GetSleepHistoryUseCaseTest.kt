@@ -4,17 +4,13 @@ import com.hazlosano.domain.model.SleepSession
 import com.hazlosano.domain.model.SleepSource
 import com.hazlosano.domain.repository.SleepSessionRepository
 import kotlinx.coroutines.test.runTest
-import com.hazlosano.data.currentEpochMilliseconds
-import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
-import kotlinx.datetime.minus
-import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlin.time.Instant
+import kotlin.time.Clock
 
 class GetSleepHistoryUseCaseTest {
 
@@ -24,7 +20,7 @@ class GetSleepHistoryUseCaseTest {
     private val dayMs = 24 * 3600_000L
 
     private fun localMidnightToday(): Long {
-        val now = Instant.fromEpochMilliseconds(currentEpochMilliseconds())
+        val now = Clock.System.now()
         val tz = TimeZone.currentSystemDefault()
         return now.toLocalDateTime(tz).date.atStartOfDayIn(tz).toEpochMilliseconds()
     }
@@ -114,6 +110,61 @@ class GetSleepHistoryUseCaseTest {
         fakeRepo.sessions.add(sessionAt(base - 3 * dayMs + 24 * 3600_000L, 7))
         val result = useCase(from = base - 4 * dayMs, to = base + dayMs)
         assertTrue(result.consistencyMinutes > 30)
+    }
+
+    @Test
+    fun `trend worsening when recent nights have less sleep`() = runTest {
+        val base = localMidnightToday()
+        fakeRepo.sessions.add(sessionAt(base - 4 * dayMs + 22 * 3600_000L, 8))
+        fakeRepo.sessions.add(sessionAt(base - 3 * dayMs + 22 * 3600_000L, 8))
+        fakeRepo.sessions.add(sessionAt(base - 2 * dayMs + 22 * 3600_000L, 5))
+        fakeRepo.sessions.add(sessionAt(base - 1 * dayMs + 22 * 3600_000L, 5))
+        val result = useCase(from = base - 5 * dayMs, to = base + dayMs)
+        assertTrue(result.trendLabel.contains("Empeorando"), "trend was: ${result.trendLabel}")
+    }
+
+    @Test
+    fun `with two or three nights the trend compares the last night with the one before`() = runTest {
+        val base = localMidnightToday()
+        fakeRepo.sessions.add(sessionAt(base - 2 * dayMs + 22 * 3600_000L, 8))
+        fakeRepo.sessions.add(sessionAt(base - 1 * dayMs + 22 * 3600_000L, 5))
+        fakeRepo.sessions.add(sessionAt(base + 22 * 3600_000L, 7))
+        val result = useCase(from = base - 3 * dayMs, to = base + 2 * dayMs)
+        assertEquals(3, result.nights.size)
+        // 7 h anoche contra 5 h la anterior: la de hace tres noches no cuenta.
+        assertTrue(result.trendLabel.contains("Mejorando"), "trend was: ${result.trendLabel}")
+    }
+
+    @Test
+    fun `less than half an hour of difference is stable`() = runTest {
+        val base = localMidnightToday()
+        fakeRepo.sessions.add(sessionAt(base - 1 * dayMs + 22 * 3600_000L, 7))
+        fakeRepo.sessions.add(sessionAt(base + 22 * 3600_000L, 7))
+        val result = useCase(from = base - 2 * dayMs, to = base + 2 * dayMs)
+        assertTrue(result.trendLabel.contains("Estable"), "trend was: ${result.trendLabel}")
+    }
+
+    @Test
+    fun `a single night has no trend nor consistency yet`() = runTest {
+        val base = localMidnightToday()
+        fakeRepo.sessions.add(sessionAt(base + 22 * 3600_000L, 7))
+        val result = useCase(from = 0L, to = base + 2 * dayMs)
+        assertEquals(GetSleepHistoryUseCase.TREND_INSUFFICIENT, result.trendLabel)
+        assertEquals(0, result.consistencyMinutes)
+        assertEquals(1f, result.nights.single().efficiency, 0.001f)
+        assertEquals(7f, result.sleepWindowHours, 0.01f)
+    }
+
+    @Test
+    fun `awake time between sessions of one night lowers its efficiency`() = runTest {
+        val base = localMidnightToday()
+        // 22:00–01:00 y 02:00–06:00: 7 h dormido en una ventana de 8 h.
+        fakeRepo.sessions.add(sessionAt(base + 22 * 3600_000L, 3))
+        fakeRepo.sessions.add(sessionAt(base + dayMs + 2 * 3600_000L, 4))
+        val result = useCase(from = 0L, to = base + 3 * dayMs)
+        assertEquals(0.875f, result.nights.single().efficiency, 0.001f)
+        assertEquals(0.875f, result.averageEfficiency, 0.001f)
+        assertEquals(8f, result.sleepWindowHours, 0.01f)
     }
 
     private fun sessionAt(start: Long, durationHours: Int): SleepSession =

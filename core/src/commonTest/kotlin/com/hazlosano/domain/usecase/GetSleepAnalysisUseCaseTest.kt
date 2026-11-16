@@ -115,6 +115,18 @@ class GetSleepAnalysisUseCaseTest {
         assertEquals(0.758f, result.efficiency, 0.01f)
     }
 
+    @Test
+    fun `average duration is the sleep divided among the sessions`() = runTest {
+        fakeRepo.sessions.addAll(
+            listOf(
+                SleepSession("1", 0L, 300L, SleepSource.PHONE_SENSORS),
+                SleepSession("2", 400L, 500L, SleepSource.PHONE_SENSORS),
+            ),
+        )
+        assertEquals(200L, useCase(from = 0L, to = 1000L).averageDurationMillis)
+        assertEquals(0L, useCase(from = 2000L, to = 3000L).averageDurationMillis)
+    }
+
     // ── phase breakdown ──
 
     @Test

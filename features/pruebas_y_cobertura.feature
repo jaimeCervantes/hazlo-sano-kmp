@@ -59,11 +59,21 @@ Feature: Cada cambio llega con sus pruebas, y se puede comprobar
 
   # ─────── Slices futuros ───────
 
-  @slice-2 @future
-  Scenario: La lógica pura de core tiene sus pruebas
-    Given los archivos de core que ninguna prueba menciona
-    When corro koverXmlReport
-    Then cada uno tiene líneas cubiertas
+  # ─────── Slice 2 — huecos de core ───────
+
+  @slice-2
+  Scenario: Los casos de uso de core se prueban en core
+    Given las pruebas de GetSleepAnalysisUseCase y GetSleepHistoryUseCase vivían en app/shared
+    When corro ".\gradlew.bat :core:koverXmlReport"
+    Then esas pruebas corren en core y su código cuenta en la cobertura de core
+
+  @slice-2
+  Scenario: La lógica de core sin pruebas ya tiene las suyas
+    Given exportar una ruta a GPX, buscar en el catálogo, buscar productos, el historial de salidas,
+      el inicio y el muestreo de la silueta no tenían ninguna prueba
+    When corro ".\gradlew.bat :core:check"
+    Then cada uno tiene pruebas en verde
+    And la cobertura de core queda en al menos 97 % y su minBound sube a 97
 
   # ─────── Slice 3 — Robolectric para el código Android ───────
 
