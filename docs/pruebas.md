@@ -32,7 +32,7 @@ Los comandos son de PowerShell en Windows, desde la raíz del repositorio. En ma
 | **Unitarias de Android** | Código de `androidMain` (servicio, permisos) sin dispositivo | Robolectric | Computadora | Segundos | 22 pruebas (`app/shared` androidHostTest) + las de commonTest otra vez, sobre Android |
 | **Integración** | Piezas reales juntas: SQLDelight con su base, pantallas Compose | Driver SQLite en memoria, `runComposeUiTest` | Computadora (JVM) | Segundos–minuto | ~210 pruebas (`app/shared` jvmTest) |
 | **Instrumentación** | Código Android en un Android real: SQLite de Android, servicios | `androidx.test` | Emulador de Gradle | Minutos | 2 pruebas (`app/androidApp` androidTest) |
-| **E2E** | Lo que hace una persona y lo que hace el sistema: tocar, matar el proceso | UiAutomator, `adb shell` | Emulador de Gradle | Minutos | 1 prueba (`app/e2e`); más en el slice 5 |
+| **E2E** | Lo que hace una persona y lo que hace el sistema: tocar, matar el proceso | UiAutomator, `adb shell` | Emulador de Gradle | Minutos | 5 pruebas (`app/e2e`) |
 | **Rendimiento** | Cuánto tarda en abrir | Macrobenchmark | **El teléfono lento** | Minutos | Generador del perfil; benchmark en el slice 6 |
 
 ### Por qué tiene esta forma
@@ -282,6 +282,17 @@ puede matar el del app y seguir viva para ver qué pasa después.
   teléfono, mata el proceso con `kill -9` como root (como el *low memory killer*), y comprueba que
   Android levanta el servicio solo, en primer plano, y que la duración sigue contando desde el
   principio.
+- `SleepPermissionTest`: abrir no pregunta nada; «Activar» en Sueño → «Allow» concede el permiso y
+  quita la tarjeta; negarlo dos veces lo bloquea y «Abrir ajustes» lleva a los del app.
+- `BatteryExemptionTest`: «Permitir» en el aviso de batería abre el diálogo del sistema, y aceptarlo
+  saca al app del ahorro de batería.
+- `RecordingSurvivesProcessDeathTest` tiene además el caso **sin** la excepción de batería: tras
+  matar el proceso, abrir el app encuentra la misma salida.
+- Las ayudas comunes (abrir, tocar, matar el proceso, leer la duración) viven en `HazloSanoApp`.
+- **Cada prueba empieza con el app recién instalado** (`pm clear`), y por eso **se saltan solas
+  fuera de un emulador** (miran `ro.kernel.qemu`): en tu teléfono borrarían el historial.
+- Antes de la primera prueba se espera a que el emulador se calme (hasta 4 min): recién arrancado
+  tiene 2 núcleos ocupados por Play Services, y el app no consigue CPU para dibujar.
 - Antes de empezar concede los permisos con `pm grant`, saca el app del ahorro de batería con
   `dumpsys deviceidle whitelist +com.hazlosano` y pone el app en español con
   `cmd locale set-app-locales com.hazlosano --locales es-MX`: el emulador viene en inglés y las

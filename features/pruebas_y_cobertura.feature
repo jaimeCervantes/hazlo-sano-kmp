@@ -127,11 +127,34 @@ Feature: Cada cambio llega con sus pruebas, y se puede comprobar
     Then Android vuelve a levantar el servicio en otro proceso y en primer plano, sin abrir el app
     And al abrir el app la duración sigue contando desde que empezó la salida
 
-  @slice-5 @future @androidTest
+  # ─────── Slice 5 — E2E ───────
+
+  Note: Cada prueba empieza con el app recién instalado (`pm clear`). Por eso se niegan a correr fuera
+  de un emulador: en un teléfono personal borrarían su historial.
+
+  @slice-5 @androidTest
   Scenario: Abrir sin permiso y concederlo desde Sueño, como una persona
-    Given el app instalado en el emulador sin el permiso de Actividad Física
-    When abro el app, entro a Sueño, toco «Activar» y «Permitir»
-    Then no hubo diálogo al abrir y la tarjeta desaparece al conceder
+    Given el app recién instalado, sin el permiso de Actividad Física
+    When lo abro, entro a Sueño, toco «Activar» y «Allow» en el diálogo del sistema
+    Then no hubo diálogo al abrir, la tarjeta desaparece y el permiso queda concedido
+
+  @slice-5 @androidTest
+  Scenario: Negar el permiso dos veces lo bloquea
+    Given el app recién instalado, sin el permiso de Actividad Física
+    When toco «Activar» y lo niego, dos veces
+    Then la tarjeta ofrece «Abrir ajustes», que lleva a los ajustes de Hazlo Sano
+
+  @slice-5 @androidTest
+  Scenario: «Permitir» en el aviso de batería exime al app
+    Given el app recién instalado, dentro del ahorro de batería
+    When inicio una salida, toco «Permitir» en el aviso y «Allow» en el diálogo del sistema
+    Then el sistema deja de optimizar la batería de Hazlo Sano y la salida sigue grabando
+
+  @slice-5 @androidTest
+  Scenario: Sin la excepción de batería, la salida sigue al abrir el app
+    Given que inicio una salida y contesto «Ahora no» al aviso de batería
+    When el sistema mata el proceso
+    Then al abrir el app la duración sigue contando desde que empezó la salida
 
   @slice-6 @future @androidTest
   Scenario: El arranque se mide solo

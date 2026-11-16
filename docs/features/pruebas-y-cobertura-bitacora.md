@@ -343,3 +343,47 @@ proceso. Antes sólo se había visto a mano en el teléfono.
 
 **Validation results.** `:core:check` en verde. Lo que veías como «±720m» o más con dos noches
 seguidas a la misma hora ahora es «±0m».
+
+## 2026-11-16 — Slice 5: E2E
+
+**Objective.** Las pruebas de punta a punta que el roadmap pedía (el permiso de Sueño como lo concede
+una persona) y las dos que dejó pendientes el slice 4 (el aviso de batería y el caso sin su excepción).
+
+**Decisions + rationale.**
+- **`HazloSanoApp`** reúne lo que hacen todas: abrir, tocar con reintento, contestar «Wait» a los
+  avisos de "no responde", matar el proceso, leer la duración.
+- **Cada prueba parte de un app recién instalado** (`pm clear`): la tarjeta de batería sale una vez
+  por instalación y el permiso de Sueño tiene que empezar sin conceder. Como en un teléfono eso borra
+  el historial, `startClean` salta la prueba si no está en un emulador (`ro.kernel.qemu`).
+- Los diálogos del sistema vienen en inglés (el idioma del emulador): los de permisos se reconocen
+  por el id de sus botones (`permission_allow_button`, `permission_deny…_button`), que no cambia con
+  el idioma.
+- **Calentamiento:** la primera prueba de cada corrida fallaba con Hazlo Sano "no responde". La traza
+  mostraba el hilo principal **corriendo** (`state=R`, dibujando un vector de Compose), no bloqueado:
+  el emulador de 2 núcleos está saturado tras arrancar. Antes de la primera prueba se espera hasta
+  que la carga baje del número de núcleos, con tope de 4 min. En las corridas medidas nunca bajó, así
+  que en la práctica son 4 min fijos.
+
+**Hallazgo.** Sin la excepción de batería, Android 15 **también** levantó el servicio en primer plano
+a los 30 s de matar el proceso. La excepción no era lo que lo permitía: el servicio relanzado vuelve
+igual. El camino de respaldo (apagarse y que el app retome al abrirse) sigue cubierto, pero en este
+emulador no hizo falta.
+
+**Files touched.**
+- `app/e2e/src/main/kotlin/com/hazlosano/e2e/`: `HazloSanoApp.kt` (nuevo), `SleepPermissionTest.kt`
+  (nuevo), `BatteryExemptionTest.kt` (nuevo), `RecordingSurvivesProcessDeathTest.kt` (dos casos).
+- `docs/pruebas.md`, `features/pruebas_y_cobertura.feature`.
+
+**Key commands.**
+```
+.\gradlew.bat :app:e2e:pixel6Api35DebugAndroidTest --rerun
+```
+
+**Validation results.** 5 de 5 en verde en la corrida completa. Una segunda corrida de confirmación se
+cortó por falta de memoria en la computadora, no por la prueba: queda pendiente repetirla. Cada corrida tarda unos 8 min:
+4 de calentamiento y 4 de pruebas.
+
+**Recap.** Lo que antes sólo se comprobaba a mano en el teléfono ya se prueba solo en el emulador:
+- el permiso de Sueño, también negado y bloqueado;
+- el aviso de batería;
+- la grabación que sobrevive a que Android mate el proceso, con y sin la excepción.
