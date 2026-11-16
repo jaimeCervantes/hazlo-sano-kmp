@@ -74,9 +74,17 @@ class GetSleepHistoryUseCase(
         }
     }
 
+    /**
+     * Cuánto varía la hora de dormirse: la desviación estándar, en minutos.
+     *
+     * Se compara la **hora**, no el instante: cada noche se mide desde la medianoche de su día
+     * ([SleepNight.nightKey]). Medir instantes daba ~720 min a dos noches seguidas a las 22:00, porque
+     * las separa un día entero. Y por eso dormirse a las 00:30 cuenta como las 24:30 de esa noche, una
+     * hora después de las 23:30, y no como un día antes.
+     */
     private fun computeConsistency(nights: List<SleepNight>): Int {
         if (nights.size < 2) return 0
-        val onsets = nights.map { it.firstSleepStart.toDouble() }
+        val onsets = nights.map { (it.firstSleepStart - it.nightKey).toDouble() }
         val mean = onsets.average()
         val variance = onsets.map { (it - mean) * (it - mean) }.average()
         return (sqrt(variance) / MINUTE_MS.toDouble()).toInt()

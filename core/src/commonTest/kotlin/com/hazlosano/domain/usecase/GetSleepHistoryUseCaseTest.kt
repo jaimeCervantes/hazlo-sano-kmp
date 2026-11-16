@@ -113,6 +113,37 @@ class GetSleepHistoryUseCaseTest {
     }
 
     @Test
+    fun `falling asleep at the same hour every night is perfectly consistent`() = runTest {
+        val base = localMidnightToday()
+        fakeRepo.sessions.add(sessionAt(base - 2 * dayMs + 22 * 3600_000L, 7))
+        fakeRepo.sessions.add(sessionAt(base - 1 * dayMs + 22 * 3600_000L, 6))
+        fakeRepo.sessions.add(sessionAt(base + 22 * 3600_000L, 8))
+        val result = useCase(from = base - 3 * dayMs, to = base + 2 * dayMs)
+        assertEquals(0, result.consistencyMinutes)
+    }
+
+    @Test
+    fun `consistency is the spread of the bedtime around its average`() = runTest {
+        val base = localMidnightToday()
+        // 22:00 y 23:00: media 22:30, cada noche a 30 min de ella.
+        fakeRepo.sessions.add(sessionAt(base - 1 * dayMs + 22 * 3600_000L, 7))
+        fakeRepo.sessions.add(sessionAt(base + 23 * 3600_000L, 7))
+        val result = useCase(from = base - 2 * dayMs, to = base + 2 * dayMs)
+        assertEquals(30, result.consistencyMinutes)
+    }
+
+    @Test
+    fun `a bedtime past midnight is an hour later than 23 30 and not a day earlier`() = runTest {
+        val base = localMidnightToday()
+        // 23:30 una noche y 00:30 la siguiente: una hora de diferencia, 30 min de cada lado.
+        fakeRepo.sessions.add(sessionAt(base - 2 * dayMs + 23 * 3600_000L + 30 * 60_000L, 7))
+        fakeRepo.sessions.add(sessionAt(base + 30 * 60_000L, 7))
+        val result = useCase(from = base - 3 * dayMs, to = base + 2 * dayMs)
+        assertEquals(2, result.nights.size)
+        assertEquals(30, result.consistencyMinutes)
+    }
+
+    @Test
     fun `trend worsening when recent nights have less sleep`() = runTest {
         val base = localMidnightToday()
         fakeRepo.sessions.add(sessionAt(base - 4 * dayMs + 22 * 3600_000L, 8))

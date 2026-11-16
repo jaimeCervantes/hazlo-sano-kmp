@@ -241,7 +241,7 @@ archivo de Kover (75.4 %).
 desviación estándar de los **instantes absolutos** de inicio de cada noche, no de la hora del día. Dos
 noches que empiezan a las 22:00 en días seguidos dan ~720 min de "inconsistencia" en vez de 0: la cifra
 de constancia del historial de Sueño siempre es enorme con más de una noche. La prueba existente sólo
-comprobaba `> 30`, por eso pasaba. Corregirlo es un cambio de comportamiento: queda propuesto.
+comprobaba `> 30`, por eso pasaba. **Corregido el 2026-11-16** (ver abajo).
 
 **Files touched.**
 - Movidos a `core/src/commonTest/.../domain/usecase/`: `GetSleepAnalysisUseCaseTest.kt`,
@@ -327,3 +327,19 @@ SQLite del sistema, y que Android vuelva a levantar el servicio de grabación cu
 
 **Recap.** Ya está probado en un Android real que la grabación sobrevive a que el sistema mate el
 proceso. Antes sólo se había visto a mano en el teléfono.
+
+## 2026-11-16 — Corrección: la constancia de Sueño mide la hora, no el instante
+
+**Objective.** Que «Constancia» en el historial de Sueño diga cuánto varía la hora de dormirse.
+
+**Decisions + rationale.**
+- Cada noche se mide desde la medianoche de su día (`nightKey`), que ya agrupaba las noches con el
+  corte de las 18:00. Dormirse a las 00:30 cuenta como las 24:30 de esa noche: una hora después de
+  las 23:30, no un día antes. Sin aritmética circular: el corte de las 18:00 ya la resuelve.
+- Primero las pruebas: tres casos nuevos fallaban con el cálculo anterior (misma hora → 0; 22:00 y
+  23:00 → 30 min; 23:30 y 00:30 → 30 min).
+
+**Files touched.** `core/.../usecase/GetSleepHistoryUseCase.kt`, `GetSleepHistoryUseCaseTest.kt`.
+
+**Validation results.** `:core:check` en verde. Lo que veías como «±720m» o más con dos noches
+seguidas a la misma hora ahora es «±0m».
