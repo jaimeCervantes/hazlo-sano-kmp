@@ -33,7 +33,7 @@ Los comandos son de PowerShell en Windows, desde la raíz del repositorio. En ma
 | **Integración** | Piezas reales juntas: SQLDelight con su base, pantallas Compose | Driver SQLite en memoria, `runComposeUiTest` | Computadora (JVM) | Segundos–minuto | ~210 pruebas (`app/shared` jvmTest) |
 | **Instrumentación** | Código Android en un Android real: SQLite de Android, servicios | `androidx.test` | Emulador de Gradle | Minutos | 2 pruebas (`app/androidApp` androidTest) |
 | **E2E** | Lo que hace una persona y lo que hace el sistema: tocar, matar el proceso | UiAutomator, `adb shell` | Emulador de Gradle | Minutos | 5 pruebas (`app/e2e`) |
-| **Rendimiento** | Cuánto tarda en abrir | Macrobenchmark | **El teléfono lento** | Minutos | Generador del perfil; benchmark en el slice 6 |
+| **Rendimiento** | Cuánto tarda en abrir | Macrobenchmark | **El teléfono lento** | Minutos | Generador del perfil y `StartupBenchmark` (`app/baselineprofile`) |
 
 ### Por qué tiene esta forma
 
@@ -310,6 +310,10 @@ pero respalda antes la base (abajo).
 
 ### Rendimiento
 
+- **Medir el arranque:** `.\gradlew.bat :app:baselineprofile:connectedBenchmarkReleaseAndroidTest`
+  con el teléfono conectado (`StartupBenchmark`): diez arranques en frío sin compilar, con perfil y
+  del tracker de referencia. Cómo leerlo y qué pide (batería, `ANDROID_SERIAL`) en
+  `docs/medir-arranque.md`, sección 8.
 - **Rendimiento a mano:** `docs/medir-arranque.md`, con cada comando de `adb` explicado.
 - **Regenerar el perfil de arranque:** `.\gradlew.bat :app:androidApp:generateBaselineProfile`,
   también en `docs/medir-arranque.md`.

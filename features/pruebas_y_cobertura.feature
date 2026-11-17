@@ -156,11 +156,19 @@ Feature: Cada cambio llega con sus pruebas, y se puede comprobar
     When el sistema mata el proceso
     Then al abrir el app la duración sigue contando desde que empezó la salida
 
-  @slice-6 @future @androidTest
+  # ─────── Slice 6 — rendimiento ───────
+
+  Note: Corre en el teléfono conectado, no en el emulador: lo que se mide es el teléfono lento. Instala
+  la variante `benchmarkRelease` encima del app con la misma firma, así que los datos se quedan; aun
+  así se respalda la base antes.
+
+  @slice-6 @phone
   Scenario: El arranque se mide solo
-    Given el teléfono conectado
-    When corro StartupBenchmark
-    Then reporta el tiempo hasta la primera pantalla sin compilar, con perfil y del tracker
+    Given el teléfono conectado, con al menos 25 % de batería
+    When corro ".\gradlew.bat :app:baselineprofile:connectedBenchmarkReleaseAndroidTest"
+    Then reporta la mediana, el mínimo y el máximo de 10 arranques en frío hasta el primer cuadro
+    And lo hace sin compilar, con el perfil de arranque, y para el tracker de referencia sin compilar
+    And los datos del app siguen ahí al terminar
 
   @slice-7 @future
   Scenario: Cada push corre las pruebas de la computadora en GitHub

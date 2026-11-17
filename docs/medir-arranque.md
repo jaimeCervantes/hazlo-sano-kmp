@@ -233,7 +233,52 @@ adb push hazlosano.db /data/local/tmp/hazlosano.db
 adb shell run-as com.hazlosano cp /data/local/tmp/hazlosano.db databases/hazlosano.db
 ```
 
-## 8. Anotarlo
+## 8. Medirlo solo, con Macrobenchmark
+
+Los pasos 3 a 6, hechos por una prueba: `StartupBenchmark` en `:app:baselineprofile`. Abre el app en
+frío diez veces en cada estado y da la mediana, el mínimo y el máximo.
+
+```powershell
+$env:ANDROID_SERIAL = "<número de serie del teléfono>"
+.\gradlew.bat :app:baselineprofile:connectedBenchmarkReleaseAndroidTest
+```
+- `ANDROID_SERIAL` dice a Gradle en **qué** dispositivo correr. Sin él corre en todos los que vea
+  `adb devices`, emuladores incluidos, y un emulador no dice nada del teléfono lento.
+- La tarea construye la variante `benchmarkRelease` (R8, perfilable, firmada con la llave de debug) y
+  la **instala encima** del app: misma firma, los datos se quedan. Aun así, **respalda antes la base**
+  (sección 7). Al terminar queda instalada esa variante, que no es depurable: para volver a respaldar
+  con `run-as`, instala encima el APK de debug.
+- **Batería al 25 % o más.** Con menos, Macrobenchmark se niega (`LOW-BATTERY`): un teléfono con poca
+  batería se frena y los números no valdrían.
+- La pantalla tiene que estar encendida y desbloqueada.
+
+Mide tres cosas:
+
+| Prueba | Estado | Qué representa |
+|---|---|---|
+| `arranqueSinCompilar` | `CompilationMode.None` | Recién instalado por `adb` o Drive |
+| `arranqueConPerfil` | `Partial(Require)`: el perfil de arranque aplicado | Lo que deja Play al instalar, o el teléfono con el tiempo |
+| `arranqueDelTrackerDeReferencia` | `None` | La referencia: un app más chica, mismo teléfono y mismo día |
+
+`Require` falla si el APK no trae perfil, en vez de medir sin él sin decir nada.
+
+La métrica es `timeToInitialDisplayMs`: hasta el **primer cuadro** del app, como `TotalTime` (paso 3).
+Cada arranque espera además a ver «Inicio» antes de pasar al siguiente, pero esa espera no cuenta.
+
+**No compares sus números con los de `am start`.** En el teléfono de pruebas salen casi el doble
+(~570 ms frente a ~320 ms del mismo APK sin compilar): Macrobenchmark graba una traza del sistema
+mientras mide, y en un teléfono lento eso pesa. Compara Macrobenchmark con Macrobenchmark.
+
+La corrida completa tarda unos 20 minutos. Gradle no imprime los números: están en
+`app/baselineprofile/build/outputs/androidTest-results/connected/benchmarkRelease/` (el XML dice qué
+pasó) y, con cada corrida, en
+`app/baselineprofile/build/outputs/connected_android_test_additional_output/benchmarkRelease/connected/<teléfono>/`,
+en un `*-benchmarkData.json`.
+
+El tracker se mide sin compilar para compararlo en el mismo estado; eso borra lo que Android tenía
+precompilado de él. Lo vuelve a compilar solo, con el teléfono inactivo y cargando.
+
+## 9. Anotarlo
 
 En la bitácora de la feature: el teléfono y su Android, qué APK (commit y variante), las cinco
 corridas, la mediana y la métrica usada (`TotalTime` o `WaitTime`).

@@ -387,3 +387,68 @@ cortó por falta de memoria en la computadora, no por la prueba: queda pendiente
 - el permiso de Sueño, también negado y bloqueado;
 - el aviso de batería;
 - la grabación que sobrevive a que Android mate el proceso, con y sin la excepción.
+
+## 2026-11-16 — Slice 6: el arranque se mide solo, en el teléfono
+
+**Objective.** Que medir cuánto tarda el app en abrir sea una tarea de Gradle y no una sesión de
+`am start` a mano, para repetirlo después de cualquier cambio.
+
+**Decisions + rationale.**
+- **`StartupBenchmark` en `:app:baselineprofile`**, junto al generador del perfil: mismo módulo, mismo
+  plugin. El plugin ya separa las dos cosas (cada tarea habilita sólo su regla), así que el benchmark
+  no regenera el perfil ni al revés.
+- **Tres casos, 10 arranques en frío cada uno:** Hazlo Sano sin compilar (`CompilationMode.None`),
+  con el perfil (`Partial(Require)`, que falla si el APK no lo trae) y el tracker de referencia sin
+  compilar, para compararlo en el mismo estado.
+- **En el teléfono, no en el emulador.** Corre con `ANDROID_SERIAL`: sin él, Gradle corre en todo lo
+  que vea `adb`, y había un emulador encendido.
+- Instala `benchmarkRelease` encima del app con la misma firma: los datos se quedan. Se respaldó la
+  base antes y se comprobó después.
+
+**Hallazgo: el perfil de arranque ya no cambia nada.** Las dos maneras de medir coinciden:
+
+| | Macrobenchmark (`timeToInitialDisplayMs`, 10) | `am start -W` (`WaitTime`, 9) |
+|---|---|---|
+| Hazlo Sano sin compilar | **569 ms** (517–782) | **321 ms** |
+| Hazlo Sano con perfil | **613 ms** (494–858) | **304 ms** |
+| Tracker sin compilar | **2036 ms** (1670–2457) | **542 ms** |
+
+- Con y sin perfil la diferencia queda dentro de lo que varían las corridas. El 15 de noviembre el
+  perfil quitaba un 28 % (739 → 533 ms con `WaitTime`). Desde entonces el arranque hace menos: ya no
+  pide el permiso de Actividad Física al abrir (slice 2 de arranque rápido) ni repinta por el tema
+  (slice 3). Es la explicación probable, no comprobada: con menos código al abrir, hay menos que
+  precompilar. Hoy sin compilar tarda menos que ayer con perfil.
+- Hazlo Sano abre más rápido que el tracker en el mismo estado, con las dos maneras de medir.
+- Los números de Macrobenchmark salen casi el doble que los de `am start`: graba una traza del sistema
+  mientras mide. Se comparan entre sí, no con los de la bitácora de arranque rápido.
+
+**Files touched.**
+- `app/baselineprofile/src/main/kotlin/com/hazlosano/baselineprofile/StartupBenchmark.kt` (nuevo).
+- `docs/medir-arranque.md` (sección 8 nueva; «Anotarlo» pasa a la 9), `docs/pruebas.md`,
+  `features/pruebas_y_cobertura.feature`.
+
+**Key commands.**
+```
+.\gradlew.bat :app:baselineprofile:compileBenchmarkReleaseKotlin :app:androidApp:assembleBenchmarkRelease
+$env:ANDROID_SERIAL = "<serie del teléfono>"; .\gradlew.bat :app:baselineprofile:connectedBenchmarkReleaseAndroidTest
+```
+
+**Validation results.** 3 de 3 en verde en el A40 (Android 15), 20 min. El generador del perfil salió
+como saltado, como debe. Después, la base del teléfono con las mismas filas que antes (5 salidas,
+1047 puntos, 1 ruta, 4 sesiones de sueño) e `integrity_check` ok.
+
+**Lo que se tocó en el teléfono, y cómo deshacerlo.**
+- Respaldos en `C:\Users\HP\HazloSano-respaldos\2026-11-16-antes-del-benchmark\`.
+- Se instaló `benchmarkRelease` y luego otra vez encima el APK de debug de hoy (`631387e`).
+- Se desinstaló la app de pruebas `com.hazlosano.baselineprofile`.
+- El tracker quedó sin compilar (`verify`); Android lo recompila solo con el teléfono inactivo y
+  cargando.
+
+**Follow-ups.**
+- Decidir si el perfil de arranque se sigue manteniendo, ahora que no se nota al abrir. No estorba;
+  podría servir en pantallas que el benchmark no mide (tracker, mapa).
+- Medir también el tiempo hasta Inicio completa (`reportFullyDrawn` y `timeToFullDisplayMs`) si
+  algún día Inicio carga algo lento después del primer cuadro.
+
+**Recap.** El arranque se mide con un comando. Hoy abre en ~0.3 s (`am start`) en el teléfono lento,
+más rápido que el tracker, y el perfil ya no hace diferencia.
