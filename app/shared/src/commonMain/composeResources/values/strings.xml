@@ -149,6 +149,14 @@
     <string name="settings_language_spanish">Español</string>
     <string name="settings_language_english">Inglés</string>
     <string name="settings_language_needs_restart">En este dispositivo el idioma se toma del sistema, así que este ajuste no cambia lo que ves.</string>
+    <string name="settings_offline_map_title">Mapa sin señal</string>
+    <string name="settings_offline_map_description">Las calles y veredas de la región, guardadas en el teléfono. Con ellas el mapa se ve aunque no haya señal.</string>
+    <string name="settings_offline_map_download">Descargar (%1$d MB)</string>
+    <string name="settings_offline_map_downloading">Descargando: %1$d de %2$d MB</string>
+    <string name="settings_offline_map_ready">Guardado. El mapa lo usa con o sin señal.</string>
+    <string name="settings_offline_map_delete">Borrar</string>
+    <string name="settings_offline_map_failed">No se pudo descargar. Revisa la señal e inténtalo otra vez.</string>
+    <string name="settings_offline_map_retry">Reintentar</string>
 
     <!-- La marca. No se traduce: es un nombre propio. Vive en el catálogo igualmente para que
          ninguna pantalla lleve texto visible escrito dentro. -->

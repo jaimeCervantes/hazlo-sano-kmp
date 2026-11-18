@@ -1,11 +1,16 @@
 package com.hazlosano.feature.settings.ui
 
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.hazlosano.core.ui.theme.HazloSanoTheme
+import com.hazlosano.domain.feature.movement.model.OfflineMapState
 import com.hazlosano.domain.settings.LanguagePreference
 import com.hazlosano.domain.settings.ThemePreference
 import kotlin.test.Test
@@ -182,5 +187,79 @@ class SettingsScreenTest {
         }
 
         onNodeWithTag(SettingsTags.LANGUAGE_NOTICE).assertDoesNotExist()
+    }
+
+    // ─────── features/mapa_sin_senal.feature, slice 3: el mapa de la región ───────
+
+    private fun ComposeUiTest.showOfflineMap(
+        state: OfflineMapState,
+        onDownload: () -> Unit = {},
+        onDelete: () -> Unit = {},
+    ) {
+        setContent {
+            HazloSanoTheme {
+                SettingsContent(
+                    theme = ThemePreference.DEFAULT,
+                    language = LanguagePreference.DEFAULT,
+                    onChooseTheme = {},
+                    onChooseLanguage = {},
+                    onBack = {},
+                    offlineMap = state,
+                    onDownloadOfflineMap = onDownload,
+                    onDeleteOfflineMap = onDelete,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `donde no hay mapa no sale la seccion`() = runComposeUiTest {
+        showOfflineMap(OfflineMapState.Unavailable)
+
+        onNodeWithTag(SettingsTags.OFFLINE_MAP).assertDoesNotExist()
+    }
+
+    @Test
+    fun `sin bajar ofrece descargarlo diciendo cuanto pesa`() = runComposeUiTest {
+        var downloads = 0
+        showOfflineMap(OfflineMapState.Missing, onDownload = { downloads++ })
+
+        onNodeWithTag(SettingsTags.OFFLINE_MAP_DOWNLOAD).performScrollTo()
+            .assertTextEquals("Descargar (14 MB)")
+            .performClick()
+
+        assertEquals(1, downloads)
+    }
+
+    @Test
+    fun `mientras baja ensena cuanto lleva y no ofrece descargar otra vez`() = runComposeUiTest {
+        showOfflineMap(OfflineMapState.Downloading(downloadedBytes = 7_100_000, totalBytes = 14_296_342))
+
+        onNodeWithTag(SettingsTags.OFFLINE_MAP_PROGRESS).performScrollTo().assertExists()
+        onNodeWithText("Descargando: 7 de 14 MB").assertExists()
+        onNodeWithTag(SettingsTags.OFFLINE_MAP_DOWNLOAD).assertDoesNotExist()
+    }
+
+    @Test
+    fun `guardado lo dice y se puede borrar`() = runComposeUiTest {
+        var deletes = 0
+        showOfflineMap(OfflineMapState.Ready, onDelete = { deletes++ })
+
+        onNodeWithTag(SettingsTags.OFFLINE_MAP_DELETE).performScrollTo().performClick()
+
+        assertEquals(1, deletes)
+        onNodeWithTag(SettingsTags.OFFLINE_MAP_DOWNLOAD).assertDoesNotExist()
+    }
+
+    @Test
+    fun `si fallo lo dice y se puede reintentar`() = runComposeUiTest {
+        var downloads = 0
+        showOfflineMap(OfflineMapState.Failed, onDownload = { downloads++ })
+
+        onNodeWithTag(SettingsTags.OFFLINE_MAP_DOWNLOAD).performScrollTo()
+            .assertTextEquals("Reintentar")
+            .performClick()
+
+        assertEquals(1, downloads)
     }
 }

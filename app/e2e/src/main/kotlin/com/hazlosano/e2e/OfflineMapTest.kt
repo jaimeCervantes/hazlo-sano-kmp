@@ -15,8 +15,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * `features/mapa_sin_senal.feature`, slice 1, los escenarios `@androidTest`: hace falta MapLibre de
- * verdad, que no corre en la computadora, y apagar la red del dispositivo.
+ * `features/mapa_sin_senal.feature`, slices 1 a 3, los escenarios `@androidTest`: hace falta MapLibre
+ * de verdad, que no corre en la computadora, y apagar la red del dispositivo.
  *
  * Que las capas se montaron se lee del registro del mapa: cuántas capas tiene el estilo al cargar.
  * Son las del estilo (el respaldo tiene sólo el fondo) más las ocho de `MapLayers`: recorrido, ruta,
@@ -93,8 +93,47 @@ class OfflineMapTest {
         assertNull(app.find(offlineNotice, SHORT_TIMEOUT_MS), "con red se avisó que no hay señal")
     }
 
+    /**
+     * Slice 3: con el mapa de la región bajado, sin señal el mapa sale de él, sin aviso. Se cierra el
+     * app entre la descarga y el mapa: que siga guardado al volver a abrirlo es parte del escenario.
+     *
+     * Que MapLibre de verdad lea el PMTiles y las fuentes de los assets sólo se ve aquí: en la
+     * computadora MapLibre no corre. Si algo de eso falla, lo anota en su registro (`Mbgl`).
+     */
+    @Test
+    fun con_el_mapa_de_la_region_bajado_sin_senal_el_mapa_sale_de_el() {
+        app.launch()
+        app.openTracker()
+        app.downloadRegionMap()
+
+        app.shell("am force-stop ${HazloSanoApp.APP}")
+        app.setNetwork(enabled = false)
+        app.shell("logcat -c")
+        app.launch()
+        app.openTracker()
+
+        val log = awaitValue(UI_TIMEOUT_MS) { app.mapLog().takeIf { LAYERS.containsMatchIn(it) } }
+        assertNotNull(log, "el mapa de la región no terminó de cargar:\n${app.mapLog()}")
+        assertTrue("se pide el estilo REGION" in log, "no se pidió el mapa de la región:\n$log")
+        assertFalse("se pide el estilo ONLINE" in log, "el de la región falló y se pidió el de internet:\n$log")
+        val layers = LAYERS.findAll(log).last().groupValues[1].toInt()
+        assertTrue(layers > REGION_LAYERS, "el de la región cargó con $layers capas:\n$log")
+        assertNull(app.find(offlineNotice, SHORT_TIMEOUT_MS), "con el mapa de la región se avisó que no hay señal")
+
+        // Las teselas y las fuentes se piden al dibujar, después de cargar el estilo.
+        Thread.sleep(MAP_DRAW_MS)
+        val mapLibreProblems = app.shell("logcat -d -s Mbgl:W").lines()
+            .filter { line -> listOf("pmtiles", "protomaps", "glyph", "asset://").any { it in line.lowercase() } }
+        assertTrue(mapLibreProblems.isEmpty(), "MapLibre se quejó del mapa de la región:\n${mapLibreProblems.joinToString("\n")}")
+    }
+
     private companion object {
         val LAYERS = Regex("""style loaded, layers=(\d+)""")
+
+        /** Las de `assets/map/region_style.json`. Con las propias montadas encima debe haber más. */
+        const val REGION_LAYERS = 68
+
+        const val MAP_DRAW_MS = 5_000L
         /** Las de `MapLayers`. Con el estilo cargado debe haber más: las suyas y éstas. */
         const val OWN_LAYERS = 8
     }

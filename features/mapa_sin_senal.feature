@@ -110,14 +110,81 @@ Feature: El mapa sirve donde no hay señal
     Then el aviso desaparece sin salir de la pantalla
     And el estilo de internet carga con las capas del recorrido montadas encima
 
-  # ─────── Slices futuros ───────
+  # ─────── Slice 3 — el mapa de la región, descargado una vez ───────
 
-  @slice-3 @future
-  Scenario: El mapa de la región se baja una vez y sirve sin señal
-    Given el archivo del mapa de la región publicado y el teléfono con señal
-    When toco "Descargar mapa de la región"
-    Then el archivo queda guardado en el teléfono
-    And sin señal el mapa de esa zona se ve con calles y veredas
+  Note: "mapa de la región" es `region.pmtiles` (14 MB, 50 km de radio), publicado como release de
+  `HazloSano-MapStyles`. Se baja desde Ajustes, sección "Mapa sin señal", y se guarda en el teléfono.
+  Su estilo y las fuentes de las etiquetas vienen dentro del app.
+
+  @slice-3
+  Scenario Outline: Qué ofrece la sección "Mapa sin señal" de Ajustes
+    Given el mapa de la región está <estado>
+    Then la sección muestra <qué>
+
+    Examples:
+      | estado                         | qué                                                     |
+      | sin bajar                      | el botón "Descargar (14 MB)"                            |
+      | bajándose, con 7 de 14 MB      | la barra de avance y "Descargando: 7 de 14 MB"           |
+      | guardado                       | "Guardado. El mapa lo usa con o sin señal." y "Borrar"   |
+      | sin terminar por falta de señal| que no se pudo descargar, y "Reintentar"                 |
+      | en una plataforma sin mapa     | nada: la sección no sale                                 |
+
+  @slice-3
+  Scenario Outline: Cómo termina una descarga
+    Given el mapa de la región sin bajar
+    When toco "Descargar (14 MB)" y <pasa>
+    Then <resultado>
+
+    Examples:
+      | pasa                                   | resultado                                                    |
+      | llegan los 14 296 342 bytes            | queda guardado y la sección dice "Guardado"                  |
+      | se corta la señal a la mitad           | no queda nada a medias donde el mapa lo buscaría, y se puede reintentar |
+      | el servidor no lo tiene                | no queda nada, y se puede reintentar                         |
+      | llegan más bytes de los que pesa       | no queda nada, y se puede reintentar                         |
+
+  @slice-3
+  Scenario: Pedirlo otra vez mientras baja no empieza otra descarga
+    Given el mapa de la región bajándose
+    When toco descargar otra vez
+    Then sigue una sola descarga
+
+  @slice-3
+  Scenario: Un archivo de otra versión cuenta como sin bajar
+    Given en el teléfono un mapa de la región de otro tamaño que el publicado
+    Then la sección ofrece descargarlo
+    And al bajarlo, el nuevo reemplaza al viejo
+
+  @slice-3
+  Scenario Outline: Qué estilo pide el mapa con el de la región guardado
+    Given el mapa de la región guardado en el teléfono
+    When el mapa <evento>
+    Then el mapa muestra <estilo>
+
+    Examples:
+      | evento                                         | estilo                                   | reason                                       |
+      | empieza                                        | el de la región, sin aviso               | no depende de la señal, haya o no            |
+      | no puede cargar el de la región                | el de internet                           | como si no estuviera                         |
+      | no puede cargar ni el de la región ni el de internet | el fondo de respaldo, con aviso    | nunca queda sin estilo                       |
+      | ya muestra el de la región y vuelve internet   | sigue con el de la región                | no hay nada que recuperar                    |
+
+  @slice-3
+  Scenario: El estilo de la región sólo pide lo que hay en el teléfono
+    Given el estilo de la región que viene dentro del app
+    Then apunta al archivo guardado con "pmtiles://file:///…"
+    And cada fuente de sus etiquetas está en los assets
+    And no pide íconos
+
+  @slice-3 @androidTest
+  Scenario: Con el mapa de la región bajado, sin señal el mapa sale de él
+    # Sólo en el emulador: hace falta MapLibre de verdad, la red para bajarlo y luego apagarla.
+    Given el app recién instalado y con red
+    When bajo el mapa de la región desde Ajustes
+    And cierro el app, pongo el modo avión y abro el tracker
+    Then el mapa carga el estilo de la región con las capas del recorrido montadas encima
+    And no hay aviso de sin señal
+    And MapLibre no se queja del archivo ni de las fuentes
+
+  # ─────── Slices futuros ───────
 
   @slice-4 @future
   Scenario: Descargar el área de una ruta en otro estado

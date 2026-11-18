@@ -20,7 +20,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.hazlosano.core.network.InternetBackEffect
 import com.hazlosano.core.ui.theme.MapTheme
 import com.hazlosano.core.util.map.MapConstants
+import com.hazlosano.data.movement.map.offlineMapRepository
+import com.hazlosano.data.movement.map.regionMapFile
 import com.hazlosano.domain.feature.movement.model.GeoBounds
+import com.hazlosano.domain.feature.movement.model.OfflineMapState
 import com.hazlosano.domain.feature.movement.model.UserLocation
 import com.hazlosano.domain.feature.movement.model.boundingBox
 import com.hazlosano.feature.movement.tracker.ui.map.MapBitmaps
@@ -91,8 +94,8 @@ actual fun MovementMap(
                     background.onLoadFailed()
                 }
                 view.getMapAsync { map ->
-                    // Las capas se montan igual sobre cualquiera de los dos estilos: el de internet o el
-                    // de respaldo que se pide si ese no carga. Ver MapBackgroundState.
+                    // Las capas se montan igual sobre cualquier estilo: el de la región, el de internet
+                    // o el de respaldo que se pide si ninguno carga. Ver MapBackgroundState.
                     val showLoadedStyle = Style.OnStyleLoaded { style ->
                         val theme = MapTheme()
                         style.addImage(MapBitmaps.ICON_ARROW, MapBitmaps.createArrowBitmap())
@@ -118,9 +121,10 @@ actual fun MovementMap(
                                 "points=${currentPath.size}, zoom=${map.cameraPosition.zoom.roundToInt()}",
                         )
                     }
-                    background.start { requested ->
+                    val regionReady = offlineMapRepository().state.value == OfflineMapState.Ready
+                    background.start(regionReady) { requested ->
                         Log.i(TAG, "se pide el estilo $requested")
-                        map.setStyle(requested.toStyleBuilder(), showLoadedStyle)
+                        map.setStyle(requested.toStyleBuilder(context), showLoadedStyle)
                     }
                 }
                 view
@@ -156,7 +160,8 @@ actual fun MovementMap(
     }
 }
 
-private fun MapStyle.toStyleBuilder(): Style.Builder = when (this) {
+private fun MapStyle.toStyleBuilder(context: Context): Style.Builder = when (this) {
+    MapStyle.REGION -> Style.Builder().fromJson(regionStyleJson(context.assets, regionMapFile(context).absolutePath))
     MapStyle.ONLINE -> Style.Builder().fromUri(MapConstants.OSM_STYLE_URL)
     MapStyle.FALLBACK -> Style.Builder().fromJson(MapConstants.FALLBACK_STYLE_JSON)
 }

@@ -37,8 +37,9 @@ material3 = "1.12.0-alpha03"
 navigationevent = "1.1.0"
 # Frozen upstream: Compose Multiplatform 1.8 stopped publishing it alongside the rest.
 materialIconsExtended = "1.7.3"
-maplibre = "11.5.1"
-maplibre-annotation = "3.0.2"
+# 11.8 es la primera que lee PMTiles (el mapa de la región sin señal); 11.13 es la última de la 11.
+# La 13 dibuja con Vulkan por defecto: ver docs/features/mapa-sin-senal.md antes de subir.
+maplibre = "11.13.5"
 maplibre-geojson = "6.0.1"
 
 # Cobertura de pruebas. Ver docs/pruebas.md.
@@ -101,7 +102,6 @@ play-services-location = { module = "com.google.android.gms:play-services-locati
 androidx-work-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "androidx-work" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
 maplibre-android-sdk = { module = "org.maplibre.gl:android-sdk", version.ref = "maplibre" }
-maplibre-annotation = { module = "org.maplibre.gl:android-plugin-annotation-v9", version.ref = "maplibre-annotation" }
 maplibre-geojson = { module = "org.maplibre.gl:android-sdk-geojson", version.ref = "maplibre-geojson" }
 
 [plugins]

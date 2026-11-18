@@ -153,3 +153,98 @@ de radio, 42 MB una de 100 km, 177 MB un estado completo. La tabla quedó en el 
 ```
 pmtiles extract https://build.protomaps.com/20261117.pmtiles zona.pmtiles --bbox=<oeste,sur,este,norte> --dry-run
 ```
+
+## 2026-11-18 — Slice 3: el mapa de la región, descargado una vez
+
+**Objective.** Que con el mapa de la región bajado una vez, con señal, el tracker muestre calles y
+veredas en el cerro sin señal.
+
+**Lo publicado (con visto bueno del usuario).** Release `mapa-region-20261117` en
+`jaimeCervantes/HazloSano-MapStyles`, con `region.pmtiles`: 14 296 342 bytes, sha256
+`0d1f2b17…f025eb`, recortado del mapa de Protomaps del 2026-11-17 hasta el zoom 15. El enlace público
+responde sin cuenta. Para quitarlo: borrar la release y su etiqueta en GitHub; el app dejaría de
+poder bajarlo (los que ya lo tienen lo siguen usando).
+
+**Decisions + rationale.**
+- **El mapa de la región va primero, haya señal o no.** Usarlo sólo cuando falla el de internet no
+  arreglaba el caso del cerro: con la copia del estilo en la caché, el de internet «carga» sin red y
+  se ve sin calles. `MapBackgroundState` pide REGION → ONLINE → FALLBACK, y una falla con el de la
+  región en pantalla no cambia nada.
+- **Desde Ajustes**, porque se hace una vez y con señal. La sección sólo sale donde hay mapa.
+- **`OfflineMapRepository` en `core`**, con su estado (`Missing`, `Downloading`, `Ready`, `Failed`,
+  `Unavailable`). Reemplaza un contrato viejo del mismo nombre, traído de `hazlosano-tracker`, por
+  ruta y con callbacks, que nada usaba.
+- **`FileOfflineMapRepository` en `androidMain`**, con Ktor: baja a `region.pmtiles.part` y sólo
+  renombra si pesa exactamente lo publicado. Un archivo de otro tamaño es de otra versión y cuenta
+  como sin bajar.
+- **Uno por proceso**, con un alcance propio: los ajustes piden la descarga y el mapa mira si
+  terminó, y la descarga sigue al salir de Ajustes.
+- **El estilo y las fuentes, en los assets del APK.** El estilo se completa con la ruta del archivo
+  al pedirlo (`pmtiles://file:///…`); las fuentes se leen con `asset://`. Las capas que piden íconos
+  se quitaron porque no hay sprite sin señal; a la de los nombres de pueblos sólo se le quitó el
+  punto que sale por debajo del zoom 8.
+- **MapLibre 11.5.1 → 11.13.5**, la última de la 11; se quitó `android-plugin-annotation-v9`.
+
+**Files touched.**
+- `core`: `domain/feature/movement/model/OfflineMap.kt` (nuevo),
+  `domain/feature/movement/repository/OfflineMapRepository.kt` (contrato nuevo).
+- `app/shared/src/commonMain/`: `feature/movement/ui/MapBackgroundState.kt` (REGION),
+  `data/movement/map/OfflineMapRepositoryFactory.kt` (nuevo), `core/util/map/MapConstants.kt`,
+  `feature/settings/` (ViewModel, fábrica, pantalla), `composeResources/values{,-en}/strings.xml`.
+- `app/shared/src/androidMain/`: `data/movement/map/FileOfflineMapRepository.kt` y su fábrica
+  (nuevos), `feature/movement/ui/RegionStyle.kt` (nuevo), `MovementMap.android.kt`,
+  `assets/map/region_style.json` y `assets/map/fonts/` (nuevos).
+- `jvmMain`, `jsMain`, `iosMain`: la fábrica, que devuelve `UnavailableOfflineMap`.
+- `gradle/libs.versions.toml`, `app/shared/build.gradle.kts`.
+- Pruebas: `core/.../OfflineMapStateTest.kt` (nuevo), `commonTest/.../MapBackgroundStateTest.kt`
+  (4 nuevas), `commonTest/.../SettingsViewModelTest.kt` (2), `jvmTest/.../SettingsScreenTest.kt` (5),
+  `androidHostTest/.../FileOfflineMapRepositoryTest.kt` (14, nuevo),
+  `androidHostTest/.../RegionStyleTest.kt` (4, nuevo), `app/e2e/.../OfflineMapTest.kt` (1),
+  `app/e2e/.../HazloSanoApp.kt` (`downloadRegionMap`).
+- Docs: `docs/features/mapa-sin-senal.md`, `features/mapa_sin_senal.feature`, `docs/pruebas.md`.
+
+**Key commands.**
+```
+.\gradlew.bat :app:shared:jvmTest --tests "*MapBackgroundStateTest" --tests "*SettingsScreenTest" --tests "*SettingsViewModelTest" --tests "*AppearanceTest"
+.\gradlew.bat :app:shared:testAndroidHostTest --tests "*FileOfflineMapRepositoryTest" --tests "*RegionStyleTest"
+.\gradlew.bat :app:androidApp:compileDebugKotlin :app:e2e:compileDebugKotlin
+.\gradlew.bat :core:jvmTest --tests "*OfflineMapStateTest"
+.\gradlew.bat changeCoverage "-PchangeCoverage.base=HEAD"
+.\gradlew.bat :core:check
+.\gradlew.bat :app:shared:check
+.\gradlew.bat :app:shared:testAndroidHostTest --tests "*FileOfflineMapRepositoryTest" --tests "*SettingsViewModelTest"
+```
+
+**Validation results.**
+- Todas las pruebas nuevas en verde: 4 de core, 4 + 2 de la lógica común, 5 de pantalla, 18 de
+  Robolectric.
+- `changeCoverage` contra el commit anterior: **85.7 %** (138 de 161). Sin cubrir: la fábrica de
+  Android (el objeto único), las líneas de `MovementMap.android.kt` que hablan con MapLibre (las
+  cubre la E2E) y el cableado de la pantalla de ajustes con su ViewModel.
+- `:core:check`: la primera corrida falló en `koverVerify` (96.9 % contra el mínimo de 97): los
+  cuatro estados sin datos no los tocaba ninguna prueba de `core`. La regla de cuándo se puede
+  empezar una descarga pasó del repositorio de Android a `OfflineMapState.acceptsDownload`, con su
+  prueba en `core`; después, en verde.
+- El estilo pasa el validador de MapLibre (`@maplibre/maplibre-gl-style-spec` 23, `validateStyleMin`).
+- La primera versión de `RegionStyleTest` falló en Windows: la ruta del archivo con `\` rompía el
+  JSON. `regionStyleJson` recibe ahora la ruta del teléfono como texto.
+- **`:app:shared:check` se cortó por falta de memoria** mientras compilaba, antes de correr pruebas.
+  Sin correr completos para este slice: las pruebas de navegador, la compilación de iOS y
+  `koverVerify` de `app/shared`.
+- **Pendiente: la E2E en el emulador** (ahora 4 en `OfflineMapTest`). Es la única que comprueba que
+  MapLibre 11.13.5 abre el PMTiles y las fuentes de los assets.
+
+**Deviations.** Fuera de la región, con el archivo guardado, el mapa no muestra calles aunque haya
+señal (ver el roadmap). La sección no avisa de esto; borrar el mapa devuelve el de internet.
+
+**Follow-ups.**
+- Correr `:app:shared:check` y `OfflineMapTest` con memoria libre.
+- Probar en el teléfono: bajar el mapa en Ajustes, poner el modo avión y abrir el tracker.
+- Slice 4: elegir el mapa según la zona, para que fuera de la región vuelva el de internet.
+
+**Recap.** El mapa de la región está publicado y el app lo baja desde Ajustes; con él guardado, el
+tracker lo usa primero, con o sin señal. Falta verlo en el emulador o en el teléfono.
+
+**Próximos pasos (opciones).**
+- Correr la E2E y el `check` (pendiente: memoria libre).
+- Slice 4: cualquier zona, y elegir el mapa según dónde se está.

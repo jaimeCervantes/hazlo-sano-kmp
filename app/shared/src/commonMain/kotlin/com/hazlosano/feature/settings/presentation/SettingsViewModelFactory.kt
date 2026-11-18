@@ -2,11 +2,12 @@ package com.hazlosano.feature.settings.presentation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import com.hazlosano.data.movement.map.offlineMapRepository
 import com.hazlosano.data.settings.appSettingsRepository
 
 /** Ensambla un [SettingsViewModel] con sus dependencias de plataforma (DI manual). */
 fun createSettingsViewModel(): SettingsViewModel =
-    SettingsViewModel(repository = appSettingsRepository())
+    SettingsViewModel(repository = appSettingsRepository(), offlineMap = offlineMapRepository())
 
 /**
  * El mismo ViewModel, atado a la composición.

@@ -75,6 +75,43 @@ Un archivo PMTiles de una región de 50 km de radio, recortado con `pmtiles extr
 OpenStreetMap que publica Protomaps y puesto como *release* de `HazloSano-MapStyles`. El app lo baja
 entero, con señal, y lo guarda. Sin señal, el mapa sale de ese archivo con calles y veredas.
 
+**Decisiones.**
+- **Publicado:** release `mapa-region-20261117` de `HazloSano-MapStyles`, archivo `region.pmtiles`
+  (14 296 342 bytes). La URL y el tamaño van juntos en `MapConstants`; al publicar otra región, se
+  cambian los dos.
+- **Se baja desde Ajustes**, sección «Mapa sin señal»: es algo que se hace una vez, con señal, no en
+  el tracker. Sólo sale donde hay mapa (Android).
+- **Con el mapa de la región guardado, el mapa lo usa primero**, haya señal o no. Usarlo sólo cuando
+  falla el de internet no sirve en el cerro: la red puede decir que hay internet sin traer nada, y la
+  copia del estilo de internet en la caché carga igual, sin calles. Si el de la región no carga, se
+  sigue como sin él.
+- **Nunca queda un archivo a medias donde el mapa lo buscaría**: se baja a un `.part` y sólo se
+  renombra si pesa exactamente lo publicado. Que el archivo pese eso es lo que dice «está guardado».
+- **La descarga sigue al salir de Ajustes**: corre en un alcance que vive lo que el proceso.
+- **El estilo y las fuentes vienen en el APK** (`app/shared/src/androidMain/assets/map/`): el estilo
+  `light` de `@protomaps/basemaps` 5.7.2 en español, sin las capas que piden íconos (flechas de un
+  sentido, escudos de carretera, puntos de interés), y tres pesos de Noto Sans en los rangos de
+  latín y puntuación (812 KB, licencia OFL al lado).
+- **MapLibre pasa a la 11.13.5** y se quita `android-plugin-annotation-v9`, que nada usaba.
+
+**Cómo se regenera el estilo.** `npm install @protomaps/basemaps@5.7.2` en una carpeta aparte y un
+script de Node que llama a `layers("protomaps", namedFlavor("light"), { lang: "es" })`, quita las capas
+con `icon-image` o patrones (a `places_locality` sólo le quita el ícono, que sale por debajo del zoom
+8), pone `"glyphs": "asset://map/fonts/{fontstack}/{range}.pbf"`, la fuente
+`"url": "pmtiles://{{REGION_FILE_URL}}"` y renombra las fuentes sin espacios (`NotoSans-Regular`):
+el nombre se vuelve parte de la ruta del asset.
+
+**Criterios de aceptación.**
+- Ajustes ofrece bajarlo diciendo cuánto pesa, enseña el avance, dice cuando está guardado y deja
+  borrarlo; si falla, deja reintentar.
+- Un corte a la mitad no deja nada que el mapa intente abrir.
+- Con el archivo guardado, el tracker sin señal muestra calles y veredas, sin aviso.
+- Prueba E2E en el emulador: bajarlo, cerrar el app, modo avión, abrir el tracker.
+
+**Lo que este slice no resuelve.** Fuera de la región, con el archivo guardado, el mapa muestra el
+fondo del estilo y el recorrido, sin calles, aunque haya señal. Elegir el mapa según la zona es del
+slice 4. Mientras, borrar el mapa en Ajustes devuelve el de internet.
+
 - **MapLibre sólo lee PMTiles desde la 11.8** (el proyecto usa la 11.5.1), y su gestor sin conexión no
   descarga desde un PMTiles: por eso se baja el archivo entero en vez de pedazos.
 - **Sin conexión tiene que ser local todo lo que pide el estilo:** el archivo del mapa, el estilo, las

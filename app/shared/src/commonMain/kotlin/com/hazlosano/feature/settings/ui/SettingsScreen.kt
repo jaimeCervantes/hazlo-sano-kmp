@@ -13,10 +13,13 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -30,6 +33,8 @@ import com.hazlosano.core.ui.components.atomic.SectionHeader
 import com.hazlosano.core.ui.platformAppliesLanguage
 import com.hazlosano.core.ui.theme.HazloShapes
 import com.hazlosano.core.ui.theme.HazloSpaces
+import com.hazlosano.core.util.map.MapConstants
+import com.hazlosano.domain.feature.movement.model.OfflineMapState
 import com.hazlosano.domain.settings.LanguagePreference
 import com.hazlosano.domain.settings.ThemePreference
 import com.hazlosano.feature.settings.presentation.SettingsViewModel
@@ -42,6 +47,14 @@ import hazlosano.app.shared.generated.resources.settings_language_spanish
 import hazlosano.app.shared.generated.resources.settings_language_system
 import hazlosano.app.shared.generated.resources.settings_language_system_description
 import hazlosano.app.shared.generated.resources.settings_language_title
+import hazlosano.app.shared.generated.resources.settings_offline_map_delete
+import hazlosano.app.shared.generated.resources.settings_offline_map_description
+import hazlosano.app.shared.generated.resources.settings_offline_map_download
+import hazlosano.app.shared.generated.resources.settings_offline_map_downloading
+import hazlosano.app.shared.generated.resources.settings_offline_map_failed
+import hazlosano.app.shared.generated.resources.settings_offline_map_ready
+import hazlosano.app.shared.generated.resources.settings_offline_map_retry
+import hazlosano.app.shared.generated.resources.settings_offline_map_title
 import hazlosano.app.shared.generated.resources.settings_theme_dark
 import hazlosano.app.shared.generated.resources.settings_theme_light
 import hazlosano.app.shared.generated.resources.settings_theme_system
@@ -56,6 +69,10 @@ object SettingsTags {
     const val THEME_GROUP: String = "settings_theme_group"
     const val LANGUAGE_GROUP: String = "settings_language_group"
     const val LANGUAGE_NOTICE: String = "settings_language_notice"
+    const val OFFLINE_MAP: String = "settings_offline_map"
+    const val OFFLINE_MAP_DOWNLOAD: String = "settings_offline_map_download"
+    const val OFFLINE_MAP_PROGRESS: String = "settings_offline_map_progress"
+    const val OFFLINE_MAP_DELETE: String = "settings_offline_map_delete"
 
     fun themeOption(preference: ThemePreference): String = "settings_theme_${preference.name}"
 
@@ -72,6 +89,7 @@ fun SettingsScreen(
 ) {
     val theme by viewModel.themePreference.collectAsState()
     val language by viewModel.languagePreference.collectAsState()
+    val offlineMap by viewModel.offlineMapState.collectAsState()
 
     SettingsContent(
         theme = theme,
@@ -80,6 +98,9 @@ fun SettingsScreen(
         onChooseLanguage = viewModel::chooseLanguage,
         onBack = onBack,
         modifier = modifier,
+        offlineMap = offlineMap,
+        onDownloadOfflineMap = viewModel::downloadOfflineMap,
+        onDeleteOfflineMap = viewModel::deleteOfflineMap,
     )
 }
 
@@ -97,6 +118,10 @@ fun SettingsContent(
      * poder componer en un test los dos casos, incluido el que la JVM del test nunca produce.
      */
     languageApplies: Boolean = platformAppliesLanguage,
+    /** El mapa para usar sin señal. Donde no hay mapa ([OfflineMapState.Unavailable]) no se enseña. */
+    offlineMap: OfflineMapState = OfflineMapState.Unavailable,
+    onDownloadOfflineMap: () -> Unit = {},
+    onDeleteOfflineMap: () -> Unit = {},
 ) {
     Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         HazloTopAppBar(
@@ -155,9 +180,111 @@ fun SettingsContent(
                     )
                 }
             }
+
+            if (offlineMap != OfflineMapState.Unavailable) {
+                item {
+                    SectionHeader(
+                        title = stringResource(Res.string.settings_offline_map_title),
+                        modifier = Modifier.padding(horizontal = HazloSpaces.gutter),
+                    )
+                }
+                item {
+                    OfflineMapCard(
+                        state = offlineMap,
+                        onDownload = onDownloadOfflineMap,
+                        onDelete = onDeleteOfflineMap,
+                    )
+                }
+            }
         }
     }
 }
+
+/** Bajar, ver cómo va y borrar el mapa de la región. */
+@Composable
+private fun OfflineMapCard(
+    state: OfflineMapState,
+    onDownload: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(HazloShapes.card),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = HazloSpaces.gutter)
+            .testTag(SettingsTags.OFFLINE_MAP),
+    ) {
+        Column(
+            modifier = Modifier.padding(HazloSpaces.md),
+            verticalArrangement = Arrangement.spacedBy(HazloSpaces.sm),
+        ) {
+            Text(
+                text = stringResource(Res.string.settings_offline_map_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            when (state) {
+                OfflineMapState.Missing -> Button(
+                    onClick = onDownload,
+                    modifier = Modifier.testTag(SettingsTags.OFFLINE_MAP_DOWNLOAD),
+                ) {
+                    Text(stringResource(Res.string.settings_offline_map_download, MapConstants.REGION_MAP_BYTES.megabytes()))
+                }
+
+                is OfflineMapState.Downloading -> {
+                    LinearProgressIndicator(
+                        progress = { state.percent / 100f },
+                        modifier = Modifier.fillMaxWidth().testTag(SettingsTags.OFFLINE_MAP_PROGRESS),
+                    )
+                    Text(
+                        text = stringResource(
+                            Res.string.settings_offline_map_downloading,
+                            state.downloadedBytes.megabytes(),
+                            state.totalBytes.megabytes(),
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                OfflineMapState.Ready -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(Res.string.settings_offline_map_ready),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = onDelete,
+                        modifier = Modifier.testTag(SettingsTags.OFFLINE_MAP_DELETE),
+                    ) {
+                        Text(stringResource(Res.string.settings_offline_map_delete))
+                    }
+                }
+
+                OfflineMapState.Failed -> {
+                    Text(
+                        text = stringResource(Res.string.settings_offline_map_failed),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Button(
+                        onClick = onDownload,
+                        modifier = Modifier.testTag(SettingsTags.OFFLINE_MAP_DOWNLOAD),
+                    ) {
+                        Text(stringResource(Res.string.settings_offline_map_retry))
+                    }
+                }
+
+                OfflineMapState.Unavailable -> Unit
+            }
+        }
+    }
+}
+
+/** Megas enteros, hacia abajo: «14 MB» y no «14.3 MB», que es lo que se lee en un botón. */
+private fun Long.megabytes(): Int = (this / 1_000_000).toInt()
 
 /**
  * Un bloque de ajuste: su encabezado y su grupo de opciones excluyentes.

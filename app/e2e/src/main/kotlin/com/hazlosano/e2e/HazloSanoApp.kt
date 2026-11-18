@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -119,6 +120,20 @@ class HazloSanoApp {
      */
     fun startRecording() {
         tapUntil(By.text("Iniciar"), shows = By.text(Pattern.compile("Detener|Que tu salida no se corte")))
+    }
+
+    /**
+     * Desde una pantalla con el menú ⋮, abre Ajustes y baja el mapa de la región: 14 MB de GitHub, así
+     * que hace falta red y se le da más tiempo que a un toque.
+     */
+    fun downloadRegionMap() {
+        await(By.desc("Menú")).click()
+        await(By.text("Ajustes")).click()
+        val download = By.textStartsWith("Descargar (")
+        await(By.text("Idioma"))
+        device.findObject(By.scrollable(true))?.scrollUntil(Direction.DOWN, Until.findObject(download))
+        await(download).click()
+        await(By.textStartsWith("Guardado."), DOWNLOAD_TIMEOUT_MS)
     }
 
     /** «Movimiento» también es el nombre de una tarjeta del inicio: la pestaña es la de más abajo. */
@@ -244,6 +259,7 @@ class HazloSanoApp {
         const val SHORT_TIMEOUT_MS = 5_000L
         private const val QUIET_TIMEOUT_MS = 240_000L
         private const val NETWORK_TIMEOUT_MS = 30_000L
+        private const val DOWNLOAD_TIMEOUT_MS = 180_000L
 
         /** Una vez por corrida: todas las pruebas comparten el mismo proceso de instrumentación. */
         private var deviceIsQuiet = false

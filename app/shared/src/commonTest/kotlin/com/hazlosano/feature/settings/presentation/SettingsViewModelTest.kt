@@ -1,11 +1,14 @@
 package com.hazlosano.feature.settings.presentation
 
+import com.hazlosano.domain.feature.movement.model.OfflineMapState
+import com.hazlosano.domain.feature.movement.repository.OfflineMapRepository
 import com.hazlosano.domain.settings.AppSettingsRepository
 import com.hazlosano.domain.settings.LanguagePreference
 import com.hazlosano.domain.settings.ThemePreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -113,5 +116,42 @@ class SettingsViewModelTest {
         viewModel.chooseTheme(ThemePreference.DARK)
 
         assertEquals(ThemePreference.DARK, viewModel.themePreference.first { it == ThemePreference.DARK })
+    }
+
+    // ─────── features/mapa_sin_senal.feature, slice 3 ───────
+
+    @Test
+    fun `sin mapa en la plataforma la seccion no tiene nada que ofrecer`() = runTest {
+        val viewModel = SettingsViewModel(FakeAppSettingsRepository())
+
+        viewModel.downloadOfflineMap()
+        viewModel.deleteOfflineMap()
+
+        assertEquals(OfflineMapState.Unavailable, viewModel.offlineMapState.value)
+    }
+
+    @Test
+    fun `bajar y borrar el mapa sin senal llegan al repositorio y su estado se ve`() = runTest {
+        val offlineMap = FakeOfflineMapRepository()
+        val viewModel = SettingsViewModel(FakeAppSettingsRepository(), offlineMap)
+
+        viewModel.downloadOfflineMap()
+        assertEquals(OfflineMapState.Ready, viewModel.offlineMapState.value)
+
+        viewModel.deleteOfflineMap()
+        assertEquals(OfflineMapState.Missing, viewModel.offlineMapState.value)
+    }
+}
+
+private class FakeOfflineMapRepository : OfflineMapRepository {
+    private val mutableState = MutableStateFlow<OfflineMapState>(OfflineMapState.Missing)
+    override val state: StateFlow<OfflineMapState> = mutableState.asStateFlow()
+
+    override fun download() {
+        mutableState.value = OfflineMapState.Ready
+    }
+
+    override fun delete() {
+        mutableState.value = OfflineMapState.Missing
     }
 }

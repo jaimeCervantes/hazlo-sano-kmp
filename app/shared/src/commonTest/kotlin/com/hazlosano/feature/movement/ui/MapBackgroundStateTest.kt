@@ -6,7 +6,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** `features/mapa_sin_senal.feature`, slice 1: qué estilo muestra el mapa según lo que pase al cargar. */
+/** `features/mapa_sin_senal.feature`, slices 1 a 3: qué estilo muestra el mapa según lo que pase al cargar. */
 class MapBackgroundStateTest {
 
     private val requested = mutableListOf<MapStyle>()
@@ -134,6 +134,61 @@ class MapBackgroundStateTest {
         background.onStyleLoaded()
         assertEquals(MapStyle.FALLBACK, background.shown)
         assertTrue(background.showsOfflineNotice)
+    }
+
+    // ─────── Slice 3: el mapa de la región, guardado en el teléfono ───────
+
+    private fun startWithRegion(): MapBackgroundState {
+        requested.clear()
+        return MapBackgroundState().apply { start(regionReady = true) { requested += it } }
+    }
+
+    @Test
+    fun `con el mapa de la region guardado lo pide primero y al cargar no hay aviso`() {
+        val withRegion = startWithRegion()
+
+        assertEquals(listOf(MapStyle.REGION), requested)
+
+        withRegion.onStyleLoaded()
+
+        assertEquals(MapStyle.REGION, withRegion.shown)
+        assertFalse(withRegion.showsOfflineNotice)
+    }
+
+    @Test
+    fun `si el de la region no carga sigue como sin el con el de internet`() {
+        val withRegion = startWithRegion()
+
+        withRegion.onLoadFailed()
+        withRegion.onStyleLoaded()
+
+        assertEquals(listOf(MapStyle.REGION, MapStyle.ONLINE), requested)
+        assertEquals(MapStyle.ONLINE, withRegion.shown)
+    }
+
+    @Test
+    fun `si no carga ni el de la region ni el de internet queda el respaldo con aviso`() {
+        val withRegion = startWithRegion()
+
+        withRegion.onLoadFailed()
+        withRegion.onLoadFailed()
+        withRegion.onStyleLoaded()
+
+        assertEquals(listOf(MapStyle.REGION, MapStyle.ONLINE, MapStyle.FALLBACK), requested)
+        assertTrue(withRegion.showsOfflineNotice)
+    }
+
+    @Test
+    fun `con el de la region en pantalla una falla o volver internet no cambian nada`() {
+        val withRegion = startWithRegion()
+        withRegion.onStyleLoaded()
+        requested.clear()
+
+        withRegion.onLoadFailed()
+        withRegion.onInternetBack()
+
+        assertEquals(emptyList(), requested)
+        assertEquals(MapStyle.REGION, withRegion.shown)
     }
 
     @Test

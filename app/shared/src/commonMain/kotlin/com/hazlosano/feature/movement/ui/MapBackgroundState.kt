@@ -9,6 +9,9 @@ import androidx.compose.runtime.setValue
 
 /** De dónde sale el fondo del mapa. */
 enum class MapStyle {
+    /** El mapa de la región, guardado en el teléfono: calles y veredas sin necesitar red. */
+    REGION,
+
     /** El estilo con calles, que se descarga de internet (o sale de la copia que guarda MapLibre). */
     ONLINE,
 
@@ -31,6 +34,11 @@ enum class MapStyle {
  * Pedir un estilo quita el anterior, así que si el reintento falla se vuelve a pedir el respaldo: el
  * mapa nunca se queda sin estilo. El aviso sigue hasta que el de internet carga de verdad.
  *
+ * **Con el mapa de la región guardado, se pide primero ése**, haya señal o no. En el cerro la red
+ * puede decir que hay internet y no traer nada, y con la copia del estilo de internet en la caché el
+ * mapa cargaría sin calles; el archivo de la región no depende de eso. Si no carga, se sigue como sin
+ * él: el de internet y luego el respaldo.
+ *
  * La plataforma que dibuja el mapa llama a [start] con la forma de cargar un estilo, y avisa con
  * [onStyleLoaded], [onLoadFailed] y [onInternetBack]. Las demás no la usan y el estado se queda
  * cargando, sin aviso.
@@ -47,10 +55,11 @@ class MapBackgroundState {
     private var requested: MapStyle? = null
     private var load: (MapStyle) -> Unit = {}
 
-    fun start(load: (MapStyle) -> Unit) {
+    /** @param regionReady si el mapa de la región está guardado en el teléfono. */
+    fun start(regionReady: Boolean = false, load: (MapStyle) -> Unit) {
         this.load = load
         shown = null
-        request(MapStyle.ONLINE)
+        request(if (regionReady) MapStyle.REGION else MapStyle.ONLINE)
     }
 
     fun onStyleLoaded() {
@@ -59,8 +68,13 @@ class MapBackgroundState {
 
     /** MapLibre no pudo cargar el estilo, o no cargó a tiempo. */
     fun onLoadFailed() {
-        if (requested != MapStyle.ONLINE || shown == MapStyle.ONLINE) return
-        request(MapStyle.FALLBACK)
+        val next = when (requested) {
+            MapStyle.REGION -> MapStyle.ONLINE
+            MapStyle.ONLINE -> MapStyle.FALLBACK
+            MapStyle.FALLBACK, null -> return
+        }
+        if (shown == requested) return
+        request(next)
     }
 
     /** Android dice que hay salida a internet comprobada. */

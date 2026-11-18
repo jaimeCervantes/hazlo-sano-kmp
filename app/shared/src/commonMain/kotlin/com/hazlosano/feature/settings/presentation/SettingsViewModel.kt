@@ -2,6 +2,9 @@ package com.hazlosano.feature.settings.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.hazlosano.data.movement.map.UnavailableOfflineMap
+import com.hazlosano.domain.feature.movement.model.OfflineMapState
+import com.hazlosano.domain.feature.movement.repository.OfflineMapRepository
 import com.hazlosano.domain.settings.AppSettingsRepository
 import com.hazlosano.domain.settings.LanguagePreference
 import com.hazlosano.domain.settings.ThemePreference
@@ -20,7 +23,19 @@ import kotlinx.coroutines.launch
  */
 class SettingsViewModel(
     private val repository: AppSettingsRepository,
+    private val offlineMap: OfflineMapRepository = UnavailableOfflineMap,
 ) : ViewModel() {
+
+    /** El mapa para usar sin señal. Su descarga no depende de esta pantalla: sigue si se sale. */
+    val offlineMapState: StateFlow<OfflineMapState> = offlineMap.state
+
+    fun downloadOfflineMap() {
+        offlineMap.download()
+    }
+
+    fun deleteOfflineMap() {
+        offlineMap.delete()
+    }
 
     val themePreference: StateFlow<ThemePreference> = repository.themePreference()
         .stateIn(
