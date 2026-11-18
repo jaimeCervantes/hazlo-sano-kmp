@@ -1,0 +1,68 @@
+package com.hazlosano.feature.movement.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+
+/** De dónde sale el fondo del mapa. */
+enum class MapStyle {
+    /** El estilo con calles, que se descarga de internet (o sale de la copia que guarda MapLibre). */
+    ONLINE,
+
+    /** Un fondo liso que viene dentro del app: no necesita red. */
+    FALLBACK,
+}
+
+/**
+ * Qué estilo muestra el mapa, y cuándo pasar al de respaldo.
+ *
+ * **Sin estilo no se dibuja nada**: las capas del recorrido, la ruta y el punto propio se montan sobre
+ * el estilo cuando termina de cargar. Sin señal y sin copia del estilo de internet, la pantalla quedaba
+ * en blanco aunque la grabación siguiera bien. Por eso, si el estilo de internet falla **antes** de
+ * haber cargado, se pide el de respaldo, y las mismas capas se montan encima.
+ *
+ * Una falla que llega **después** de cargar no cambia nada: es la copia de la caché que ya se ve y,
+ * detrás, una revalidación que no tuvo red.
+ *
+ * La plataforma que dibuja el mapa llama a [start] con la forma de cargar un estilo, y avisa con
+ * [onStyleLoaded] y [onLoadFailed]. Las demás no la usan y el estado se queda cargando, sin aviso.
+ */
+@Stable
+class MapBackgroundState {
+
+    /** El estilo que el mapa ya muestra, o `null` mientras carga el primero. */
+    var shown: MapStyle? by mutableStateOf(null)
+        private set
+
+    val showsOfflineNotice: Boolean get() = shown == MapStyle.FALLBACK
+
+    private var requested: MapStyle? = null
+    private var load: (MapStyle) -> Unit = {}
+
+    fun start(load: (MapStyle) -> Unit) {
+        this.load = load
+        shown = null
+        request(MapStyle.ONLINE)
+    }
+
+    fun onStyleLoaded() {
+        shown = requested
+    }
+
+    /** MapLibre no pudo cargar el estilo, o no cargó a tiempo. */
+    fun onLoadFailed() {
+        if (requested != MapStyle.ONLINE || shown != null) return
+        request(MapStyle.FALLBACK)
+    }
+
+    private fun request(style: MapStyle) {
+        requested = style
+        load(style)
+    }
+}
+
+@Composable
+fun rememberMapBackgroundState(): MapBackgroundState = remember { MapBackgroundState() }

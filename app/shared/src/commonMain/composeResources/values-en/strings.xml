@@ -268,6 +268,7 @@
     <string name="tracker_distance_waiting_for_fix">Looking for a signal</string>
     <string name="tracker_distance_confirming">Confirming…</string>
     <string name="tracker_gone_nowhere">You haven\'t moved in %1$d min. Still recording?</string>
+    <string name="tracker_map_offline">No signal: the background map didn\'t load. Your track is still being drawn.</string>
 
     <!-- Board sections -->
     <string name="section_weekly_champions">Champions of the week</string>

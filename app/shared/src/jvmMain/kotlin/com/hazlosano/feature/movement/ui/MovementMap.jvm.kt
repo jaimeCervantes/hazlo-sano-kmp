@@ -15,6 +15,7 @@ actual fun MovementMap(
     modifier: Modifier,
     fitPathInView: Boolean,
     routePath: List<UserLocation>,
+    background: MapBackgroundState,
 ) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Text(

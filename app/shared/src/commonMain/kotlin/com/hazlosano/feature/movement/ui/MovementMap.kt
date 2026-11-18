@@ -16,6 +16,9 @@ import com.hazlosano.domain.feature.movement.model.UserLocation
  * compararlos de un vistazo. Dibujarla no implica seguirla: avisar de un desvío es otra cosa, y es
  * C3 del backlog. La capa ya existía en `MapLayers` desde que se copió de la referencia; lo que
  * faltaba era que alguien la alimentara.
+ *
+ * [background] dice si el fondo es el de internet o el liso de respaldo, que se usa cuando no hay
+ * señal: quien muestra el mapa decide si avisarlo y dónde.
  */
 @Composable
 expect fun MovementMap(
@@ -24,4 +27,5 @@ expect fun MovementMap(
     modifier: Modifier = Modifier,
     fitPathInView: Boolean = false,
     routePath: List<UserLocation> = emptyList(),
+    background: MapBackgroundState = rememberMapBackgroundState(),
 )

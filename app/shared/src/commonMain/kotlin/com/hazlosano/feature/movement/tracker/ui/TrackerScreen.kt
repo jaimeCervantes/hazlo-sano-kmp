@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.hazlosano.core.ui.components.AppSettingsMenuItem
 import com.hazlosano.core.ui.components.atomic.HazloTopAppBar
+import com.hazlosano.core.ui.components.atomic.OverlayNotice
 import com.hazlosano.domain.model.PillarType
 import com.hazlosano.core.ui.model.palette
 import com.hazlosano.core.ui.theme.HazloShapes
@@ -56,8 +57,11 @@ import com.hazlosano.feature.movement.tracker.presentation.createTrackerViewMode
 import com.hazlosano.feature.movement.tracker.presentation.routeToFollow
 import com.hazlosano.feature.movement.tracker.presentation.trackerDistance
 import com.hazlosano.feature.movement.ui.MovementBottomBar
+import com.hazlosano.feature.movement.ui.MapBackgroundState
 import com.hazlosano.feature.movement.ui.MovementMap
+import com.hazlosano.feature.movement.ui.rememberMapBackgroundState
 import hazlosano.app.shared.generated.resources.Res
+import hazlosano.app.shared.generated.resources.tracker_map_offline
 import hazlosano.app.shared.generated.resources.movement_metric_distance
 import hazlosano.app.shared.generated.resources.movement_metric_moving_time
 import hazlosano.app.shared.generated.resources.movement_metric_pace
@@ -87,6 +91,7 @@ import org.jetbrains.compose.resources.stringResource
 /** Etiquetas de prueba: la pantalla se afirma por aqui y no por su redaccion. */
 object TrackerTags {
     const val FOLLOWED_ROUTE: String = "tracker_followed_route"
+    const val MAP_OFFLINE: String = "tracker_map_offline"
     const val METRICS: String = "tracker_metrics"
     const val OFF_ROUTE: String = "tracker_off_route"
     const val SESSION_ACTION: String = "tracker_session_action"
@@ -107,6 +112,7 @@ fun TrackerScreen(
     /** Inyectables para componer la pantalla en un test con dobles; el app usa los de siempre. */
     viewModel: TrackerViewModel = remember { createTrackerViewModel() },
     batteryExemption: BatteryExemption = rememberBatteryExemption(),
+    mapBackground: MapBackgroundState = rememberMapBackgroundState(),
 ) {
     LocationPermissionEffect(onGranted = viewModel::startTracking)
 
@@ -154,13 +160,20 @@ fun TrackerScreen(
                 path = recording.traveledPoints,
                 modifier = Modifier.fillMaxSize(),
                 routePath = followedRoute?.points.orEmpty(),
+                background = mapBackground,
             )
-            SessionMetrics(
-                distance = recording.trackerDistance(),
-                elapsedSeconds = recording.elapsedSeconds,
-                stats = liveStats,
+            // Arriba lo que describe el estado; abajo, los avisos que piden hacer algo.
+            Column(
                 modifier = Modifier.align(Alignment.TopStart).padding(HazloSpaces.gutter),
-            )
+                verticalArrangement = Arrangement.spacedBy(HazloSpaces.sm),
+            ) {
+                SessionMetrics(
+                    distance = recording.trackerDistance(),
+                    elapsedSeconds = recording.elapsedSeconds,
+                    stats = liveStats,
+                )
+                if (mapBackground.showsOfflineNotice) OfflineMapNotice()
+            }
             // Los dos avisos comparten sitio y no pueden salir juntos: el de desvio solo habla
             // mientras te mueves, y el de "llevas parado" solo cuando no. Se ponen en el mismo
             // orden que su urgencia, por si alguna vez esa invariante deja de cumplirse.
@@ -294,23 +307,12 @@ private fun TraceCaptureToggle(enabled: Boolean, onChange: (Boolean) -> Unit) {
  */
 @Composable
 private fun OffRouteNotice(metersFromRoute: Double, modifier: Modifier = Modifier) {
-    Surface(
+    OverlayNotice(
+        text = stringResource(Res.string.tracker_off_route, MovementFormat.distance(metersFromRoute)),
+        containerColor = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
         modifier = modifier.testTag(TrackerTags.OFF_ROUTE),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.95f),
-        tonalElevation = 3.dp,
-    ) {
-        Text(
-            text = stringResource(
-                Res.string.tracker_off_route,
-                MovementFormat.distance(metersFromRoute),
-            ),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onErrorContainer,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = HazloSpaces.md, vertical = HazloSpaces.sm),
-        )
-    }
+    )
 }
 
 /**
@@ -320,20 +322,26 @@ private fun OffRouteNotice(metersFromRoute: Double, modifier: Modifier = Modifie
  */
 @Composable
 private fun GoneNowhereNotice(minutes: Long, modifier: Modifier = Modifier) {
-    Surface(
+    OverlayNotice(
+        text = stringResource(Res.string.tracker_gone_nowhere, minutes),
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.95f),
-        tonalElevation = 3.dp,
-    ) {
-        Text(
-            text = stringResource(Res.string.tracker_gone_nowhere, minutes),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = HazloSpaces.md, vertical = HazloSpaces.sm),
-        )
-    }
+    )
+}
+
+/**
+ * Por qué el mapa no tiene calles: sin señal, el fondo es liso. Sin decirlo, ese fondo parece un
+ * error justo cuando el recorrido que se dibuja encima es lo que importa.
+ */
+@Composable
+private fun OfflineMapNotice(modifier: Modifier = Modifier) {
+    OverlayNotice(
+        text = stringResource(Res.string.tracker_map_offline),
+        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.testTag(TrackerTags.MAP_OFFLINE),
+    )
 }
 
 /** Una salida que acaba de llegar al historial, con su distancia y duración. */

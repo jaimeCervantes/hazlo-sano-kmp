@@ -57,6 +57,7 @@ actual fun MovementMap(
     modifier: Modifier,
     fitPathInView: Boolean,
     routePath: List<UserLocation>,
+    background: MapBackgroundState,
 ) {
     var framedPathKey by remember { mutableStateOf<String?>(null) }
     var centeredOnUser by remember { mutableStateOf(false) }
@@ -84,9 +85,12 @@ actual fun MovementMap(
                 val view = mapView
                 view.addOnDidFailLoadingMapListener { error ->
                     Log.e(TAG, "map failed to load: $error")
+                    background.onLoadFailed()
                 }
                 view.getMapAsync { map ->
-                    map.setStyle(Style.Builder().fromUri(MapConstants.OSM_STYLE_URL)) { style ->
+                    // Las capas se montan igual sobre cualquiera de los dos estilos: el de internet o el
+                    // de respaldo que se pide si ese no carga. Ver MapBackgroundState.
+                    val showLoadedStyle = Style.OnStyleLoaded { style ->
                         val theme = MapTheme()
                         style.addImage(MapBitmaps.ICON_ARROW, MapBitmaps.createArrowBitmap())
                         style.addImage(
@@ -104,11 +108,16 @@ actual fun MovementMap(
                             framedPathKey = currentPath.frameKey()
                             map.frame(bounds, view.width, view.height)
                         }
+                        background.onStyleLoaded()
                         Log.i(
                             TAG,
                             "style loaded, layers=${style.layers.size}, " +
                                 "points=${currentPath.size}, zoom=${map.cameraPosition.zoom.roundToInt()}",
                         )
+                    }
+                    background.start { requested ->
+                        Log.i(TAG, "se pide el estilo $requested")
+                        map.setStyle(requested.toStyleBuilder(), showLoadedStyle)
                     }
                 }
                 view
@@ -142,6 +151,11 @@ actual fun MovementMap(
             },
         )
     }
+}
+
+private fun MapStyle.toStyleBuilder(): Style.Builder = when (this) {
+    MapStyle.ONLINE -> Style.Builder().fromUri(MapConstants.OSM_STYLE_URL)
+    MapStyle.FALLBACK -> Style.Builder().fromJson(MapConstants.FALLBACK_STYLE_JSON)
 }
 
 /** Identifies a path for framing purposes, so the camera is fitted once per distinct path. */

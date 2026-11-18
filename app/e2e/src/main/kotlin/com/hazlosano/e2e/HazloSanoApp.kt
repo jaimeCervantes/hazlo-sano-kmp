@@ -78,6 +78,23 @@ class HazloSanoApp {
 
     fun shell(command: String): String = device.executeShellCommand(command)
 
+    /**
+     * Prende o apaga la red del emulador con el modo avión, y espera a que Android lo note. El GPS no
+     * depende de la red y sigue igual, como en un cerro sin cobertura.
+     */
+    fun setNetwork(enabled: Boolean) {
+        shell("cmd connectivity airplane-mode ${if (enabled) "disable" else "enable"}")
+        val settled = awaitValue(NETWORK_TIMEOUT_MS) { hasNetwork().takeIf { it == enabled } }
+        if (settled == null) fail("la red no quedó ${if (enabled) "prendida" else "apagada"}")
+    }
+
+    // `Active default network: none` sin red; con red, el número de la que usa.
+    private fun hasNetwork(): Boolean =
+        shell("dumpsys connectivity").lines().any { it.startsWith("Active default network:") && !it.endsWith("none") }
+
+    /** Lo que el mapa anotó en el registro desde que se vació con `logcat -c`. */
+    fun mapLog(): String = shell("logcat -d -s MovementMap:I")
+
     fun launch() {
         shell("am start -W -n $APP/.MainActivity")
         device.wait(Until.hasObject(By.pkg(APP).depth(0)), UI_TIMEOUT_MS)
@@ -226,6 +243,7 @@ class HazloSanoApp {
         const val UI_TIMEOUT_MS = 45_000L
         const val SHORT_TIMEOUT_MS = 5_000L
         private const val QUIET_TIMEOUT_MS = 240_000L
+        private const val NETWORK_TIMEOUT_MS = 30_000L
 
         /** Una vez por corrida: todas las pruebas comparten el mismo proceso de instrumentación. */
         private var deviceIsQuiet = false

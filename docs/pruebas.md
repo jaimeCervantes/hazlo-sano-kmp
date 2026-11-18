@@ -32,7 +32,7 @@ Los comandos son de PowerShell en Windows, desde la raíz del repositorio. En ma
 | **Unitarias de Android** | Código de `androidMain` (servicio, permisos) sin dispositivo | Robolectric | Computadora | Segundos | 22 pruebas (`app/shared` androidHostTest) + las de commonTest otra vez, sobre Android |
 | **Integración** | Piezas reales juntas: SQLDelight con su base, pantallas Compose | Driver SQLite en memoria, `runComposeUiTest` | Computadora (JVM) | Segundos–minuto | ~210 pruebas (`app/shared` jvmTest) |
 | **Instrumentación** | Código Android en un Android real: SQLite de Android, servicios | `androidx.test` | Emulador de Gradle | Minutos | 2 pruebas (`app/androidApp` androidTest) |
-| **E2E** | Lo que hace una persona y lo que hace el sistema: tocar, matar el proceso | UiAutomator, `adb shell` | Emulador de Gradle | Minutos | 5 pruebas (`app/e2e`) |
+| **E2E** | Lo que hace una persona y lo que hace el sistema: tocar, matar el proceso | UiAutomator, `adb shell` | Emulador de Gradle | Minutos | 7 pruebas (`app/e2e`) |
 | **Rendimiento** | Cuánto tarda en abrir | Macrobenchmark | **El teléfono lento** | Minutos | Generador del perfil y `StartupBenchmark` (`app/baselineprofile`) |
 
 ### Por qué tiene esta forma
@@ -288,7 +288,12 @@ puede matar el del app y seguir viva para ver qué pasa después.
   saca al app del ahorro de batería.
 - `RecordingSurvivesProcessDeathTest` tiene además el caso **sin** la excepción de batería: tras
   matar el proceso, abrir el app encuentra la misma salida.
-- Las ayudas comunes (abrir, tocar, matar el proceso, leer la duración) viven en `HazloSanoApp`.
+- `OfflineMapTest`: con el modo avión y el app recién instalada (sin la copia del estilo que guarda
+  MapLibre), el tracker avisa que no hay señal y el mapa monta sus capas sobre el fondo de respaldo;
+  con red, el mapa sale como siempre. Que las capas se montaron se lee del registro del mapa
+  (`logcat -s MovementMap`). Al terminar vuelve a prender la red, pase lo que pase.
+- Las ayudas comunes (abrir, tocar, matar el proceso, leer la duración, prender y apagar la red)
+  viven en `HazloSanoApp`.
 - **Cada prueba empieza con el app recién instalado** (`pm clear`), y por eso **se saltan solas
   fuera de un emulador** (miran `ro.kernel.qemu`): en tu teléfono borrarían el historial.
 - Antes de la primera prueba se espera a que el emulador se calme (hasta 4 min): recién arrancado
