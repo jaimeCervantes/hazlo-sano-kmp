@@ -143,3 +143,13 @@ vuelve el mapa con calles sin salir del tracker. Las dos cosas faltan de confirm
 **Próximos pasos (opciones).**
 - Slice 3: el mapa de la región, descargado una vez (subir MapLibre a 11.13, generar el PMTiles).
 - Pendiente del usuario: memoria libre para la E2E, y permiso para descargar la herramienta `pmtiles`.
+
+## 2026-11-18 — Medición para el slice 3: cuánto pesa el mapa de una región
+
+Con permiso del usuario se bajó `pmtiles` 1.31.2 de su *release* oficial (fuera del repositorio) y se
+midió con `extract --dry-run`, que calcula el archivo sin descargarlo: **14 MB** una región de 50 km
+de radio, 42 MB una de 100 km, 177 MB un estado completo. La tabla quedó en el roadmap, slice 3.
+
+```
+pmtiles extract https://build.protomaps.com/20261117.pmtiles zona.pmtiles --bbox=<oeste,sur,este,norte> --dry-run
+```

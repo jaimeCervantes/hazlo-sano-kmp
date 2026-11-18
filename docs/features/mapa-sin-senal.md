@@ -83,6 +83,18 @@ entero, con señal, y lo guarda. Sin señal, el mapa sale de ese archivo con cal
 - MapLibre lee un PMTiles guardado en el teléfono (`pmtiles://file:///ruta/absoluta`), no uno dentro
   del APK: los assets no permiten leer por pedazos, que es como se lee un PMTiles.
 
+**Cuánto pesa** (medido el 2026-11-18 con `pmtiles extract --dry-run`, que calcula sin descargar, sobre
+el mapa de Protomaps del 2026-11-17; llega hasta el zoom 15 y MapLibre amplía de ahí en adelante):
+
+| Área | Pedazos | Archivo |
+|---|---|---|
+| Región de 50 km de radio | 9 920 | **14 MB** |
+| Región de 100 km de radio | 36 224 | 42 MB |
+| Un estado completo (unos 540 × 600 km) | 162 217 | 177 MB |
+
+Una región de 50 km pesa menos que un minuto de video grabado con el teléfono: bajarla entera con
+señal es razonable, y cabe de sobra en una *release*.
+
 **A qué versión de MapLibre subir** (revisado el 2026-11-17; el proyecto usa la 11.5.1):
 
 | Versión | Qué cambia para este app |
