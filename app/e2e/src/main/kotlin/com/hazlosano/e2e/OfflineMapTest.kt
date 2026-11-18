@@ -19,7 +19,8 @@ import kotlin.test.assertTrue
  * verdad, que no corre en la computadora, y apagar la red del dispositivo.
  *
  * Que las capas se montaron se lee del registro del mapa: cuántas capas tiene el estilo al cargar.
- * Es un fondo y las ocho de `MapLayers` (recorrido, ruta, flechas, marcas, punto propio y rumbo).
+ * Son las del estilo (el respaldo tiene sólo el fondo) más las ocho de `MapLayers`: recorrido, ruta,
+ * sus flechas, las marcas de inicio y fin, el punto propio y su rumbo.
  */
 @RunWith(AndroidJUnit4::class)
 class OfflineMapTest {
@@ -58,7 +59,27 @@ class OfflineMapTest {
             .map { it.groupValues[1].toInt() }
             .lastOrNull()
         assertNotNull(layers, "el estilo de respaldo no terminó de cargar:\n$log")
-        assertTrue(layers >= FALLBACK_LAYERS, "el respaldo cargó con $layers capas, sin las del recorrido:\n$log")
+        assertTrue(layers > OWN_LAYERS, "el respaldo cargó con $layers capas, sin las del recorrido:\n$log")
+    }
+
+    /** Slice 2: sin salir del tracker. */
+    @Test
+    fun al_quitar_el_modo_avion_vuelve_el_mapa_con_calles() {
+        app.setNetwork(enabled = false)
+        app.launch()
+        app.openTracker()
+        app.await(offlineNotice)
+
+        app.shell("logcat -c")
+        app.setNetwork(enabled = true)
+
+        assertTrue(app.awaitGone(offlineNotice, UI_TIMEOUT_MS), "el aviso de sin señal sigue con red")
+        val log = awaitValue(UI_TIMEOUT_MS) {
+            app.mapLog().takeIf { "se pide el estilo ONLINE" in it && LAYERS.containsMatchIn(it) }
+        }
+        assertNotNull(log, "al volver la red no cargó el estilo de internet:\n${app.mapLog()}")
+        val layers = LAYERS.findAll(log).last().groupValues[1].toInt()
+        assertTrue(layers > OWN_LAYERS, "el estilo de internet cargó con $layers capas, sin las del recorrido:\n$log")
     }
 
     @Test
@@ -74,6 +95,7 @@ class OfflineMapTest {
 
     private companion object {
         val LAYERS = Regex("""style loaded, layers=(\d+)""")
-        const val FALLBACK_LAYERS = 9
+        /** Las de `MapLayers`. Con el estilo cargado debe haber más: las suyas y éstas. */
+        const val OWN_LAYERS = 8
     }
 }

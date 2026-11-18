@@ -17,6 +17,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.hazlosano.core.network.InternetBackEffect
 import com.hazlosano.core.ui.theme.MapTheme
 import com.hazlosano.core.util.map.MapConstants
 import com.hazlosano.domain.feature.movement.model.GeoBounds
@@ -78,6 +79,8 @@ actual fun MovementMap(
         MapView(context, options)
     }
     BindMapViewToLifecycle(mapView)
+    // Con el fondo de respaldo en pantalla, al volver internet se reintenta el de calles.
+    InternetBackEffect(onInternet = background::onInternetBack)
 
     Box(modifier = modifier) {
         AndroidView(

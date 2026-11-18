@@ -53,6 +53,22 @@
 Mientras el tracker está abierto con el estilo de respaldo, el app escucha cuándo vuelve la red y
 carga el de internet sin que haya que salir y entrar. El recorrido no se pierde al cambiar de estilo.
 
+**Decisiones.**
+- **Sólo con internet comprobado** (`NET_CAPABILITY_VALIDATED`): Android prueba que la red llega de
+  verdad a internet. Una antena sin datos o un Wi-Fi con portal no disparan el reintento, que dejaría
+  el mapa sin estilo mientras MapLibre espera.
+- **Si el reintento falla, se vuelve a pedir el respaldo.** Cambiar de estilo quita el anterior: sin
+  esto, un reintento fallido dejaría el mapa en blanco.
+- **El aviso sigue hasta que el estilo de internet carga**, no hasta que vuelve la red.
+- Lo que escucha la red (`InternetWatcher`) se prueba con Robolectric; la lógica, con pruebas
+  unitarias; el cambio de estilo de verdad, en el emulador quitando el modo avión.
+
+**Criterios de aceptación.**
+- Con el aviso de sin señal en pantalla, quitar el modo avión carga el estilo de internet y quita el
+  aviso sin salir del tracker.
+- Una red sin internet comprobado no dispara nada.
+- Un reintento fallido deja el fondo de respaldo, no el mapa en blanco.
+
 ### Slice 3 — el mapa de una región, descargado una vez
 
 Un archivo PMTiles de una región de 50 km de radio, recortado con `pmtiles extract` del mapa de
@@ -64,6 +80,20 @@ entero, con señal, y lo guarda. Sin señal, el mapa sale de ese archivo con cal
 - **Sin conexión tiene que ser local todo lo que pide el estilo:** el archivo del mapa, el estilo, las
   fuentes de las etiquetas y los íconos.
 - Un archivo en el repositorio no puede pasar de 100 MB; uno en una *release* puede pesar hasta 2 GB.
+- MapLibre lee un PMTiles guardado en el teléfono (`pmtiles://file:///ruta/absoluta`), no uno dentro
+  del APK: los assets no permiten leer por pedazos, que es como se lee un PMTiles.
+
+**A qué versión de MapLibre subir** (revisado el 2026-11-17; el proyecto usa la 11.5.1):
+
+| Versión | Qué cambia para este app |
+|---|---|
+| 11.13.0, la última de la 11 | Trae PMTiles. Sin cambios que rompan dentro de la 11 |
+| 12.x | Sube el mínimo de Android a la API 23; el app pide 24, así que no le afecta |
+| 13.x (13.7.1) | El paquete `android-sdk` dibuja con Vulkan; OpenGL queda en `android-sdk-opengl`. Cambian los métodos síncronos de `GeoJsonSource` (el app no los usa). Trae relieve con sombras y por color, y desde la 13.3 caché para PMTiles |
+
+Recomendación: **11.13 para este slice**, el salto más corto que trae PMTiles. Pasar a la 13 con
+`android-sdk-opengl` cuando el slice 5 necesite el relieve: Vulkan en un teléfono económico es un
+riesgo que no hace falta correr para leer un archivo.
 
 ### Slice 4 — cualquier zona, en cualquier país
 

@@ -27,8 +27,13 @@ enum class MapStyle {
  * Una falla que llega **después** de cargar no cambia nada: es la copia de la caché que ya se ve y,
  * detrás, una revalidación que no tuvo red.
  *
+ * **Al volver internet** con el respaldo en pantalla, se reintenta el de internet ([onInternetBack]).
+ * Pedir un estilo quita el anterior, así que si el reintento falla se vuelve a pedir el respaldo: el
+ * mapa nunca se queda sin estilo. El aviso sigue hasta que el de internet carga de verdad.
+ *
  * La plataforma que dibuja el mapa llama a [start] con la forma de cargar un estilo, y avisa con
- * [onStyleLoaded] y [onLoadFailed]. Las demás no la usan y el estado se queda cargando, sin aviso.
+ * [onStyleLoaded], [onLoadFailed] y [onInternetBack]. Las demás no la usan y el estado se queda
+ * cargando, sin aviso.
  */
 @Stable
 class MapBackgroundState {
@@ -54,8 +59,14 @@ class MapBackgroundState {
 
     /** MapLibre no pudo cargar el estilo, o no cargó a tiempo. */
     fun onLoadFailed() {
-        if (requested != MapStyle.ONLINE || shown != null) return
+        if (requested != MapStyle.ONLINE || shown == MapStyle.ONLINE) return
         request(MapStyle.FALLBACK)
+    }
+
+    /** Android dice que hay salida a internet comprobada. */
+    fun onInternetBack() {
+        if (shown != MapStyle.FALLBACK || requested != MapStyle.FALLBACK) return
+        request(MapStyle.ONLINE)
     }
 
     private fun request(style: MapStyle) {

@@ -72,3 +72,74 @@ y el punto propio encima, y el tracker dice por qué no hay calles. Falta confir
 **Próximos pasos (opciones).**
 - Slice 2: que el mapa vuelva al volver la señal.
 - Correr la E2E del slice 1 (pendiente del usuario: memoria libre en la computadora).
+
+## 2026-11-17 — Slice 2: vuelve el mapa al volver la señal
+
+**Objective.** Con el fondo de respaldo en pantalla, que el mapa con calles vuelva solo cuando vuelve
+internet, sin salir del tracker, y que el recorrido siga dibujado.
+
+**Decisions + rationale.**
+- **Sólo con internet comprobado** (`NET_CAPABILITY_VALIDATED`). Una antena sin datos o un Wi-Fi con
+  portal están conectados pero no llegan a internet: reintentar ahí quitaría el respaldo y dejaría el
+  mapa sin estilo mientras MapLibre espera.
+- **`InternetWatcher`** escucha la red por defecto y avisa en el hilo principal, una vez por cada vez
+  que una red vuelve a tener salida comprobada. Android entrega los cambios en un hilo suyo, y quien
+  escucha toca el mapa. `InternetBackEffect` lo arranca y lo detiene con la pantalla.
+- **Si el reintento falla, se vuelve a pedir el respaldo.** Pedir un estilo quita el anterior; la
+  regla de "falla" pasó de "antes de cargar el primero" a "mientras no se vea el de internet".
+- **El aviso sigue hasta que el estilo de internet carga**, no hasta que vuelve la red.
+- Las capas se vuelven a montar con el mismo callback del slice 1, con los puntos que ya había: el
+  recorrido no se pierde al cambiar de estilo.
+- **`InternetBackEffect` se prueba componiéndolo sin pantalla** en Robolectric: una composición con
+  un `AbstractApplier` que no dibuja basta para que corran sus efectos. No hizo falta añadir
+  herramientas de prueba.
+
+**Hallazgo (para el slice 3).** Revisadas las versiones de MapLibre: 11.13 trae PMTiles sin cambios
+que rompan; 13.x cambia a Vulkan por defecto. Anotado en el roadmap, con la recomendación de 11.13.
+
+**Files touched.**
+- `app/shared/src/commonMain/.../feature/movement/ui/MapBackgroundState.kt` (`onInternetBack`, la
+  regla de falla).
+- `app/shared/src/androidMain/.../core/network/InternetWatcher.kt` (nuevo),
+  `.../feature/movement/ui/MovementMap.android.kt` (una línea).
+- Pruebas: `commonTest/.../MapBackgroundStateTest.kt` (6 nuevas),
+  `androidHostTest/.../core/network/InternetWatcherTest.kt` (6, nuevo),
+  `androidHostTest/.../core/network/InternetBackEffectTest.kt` (1, nuevo),
+  `app/e2e/.../OfflineMapTest.kt` (quitar el modo avión).
+- Docs: `features/mapa_sin_senal.feature`, `docs/features/mapa-sin-senal.md`.
+
+**Key commands.**
+```
+.\gradlew.bat :app:shared:jvmTest --tests "*MapBackgroundStateTest"
+.\gradlew.bat :app:shared:testAndroidHostTest --tests "*InternetWatcherTest"
+.\gradlew.bat :app:shared:testAndroidHostTest --tests "*InternetBackEffectTest"
+.\gradlew.bat :app:e2e:compileDebugKotlin :app:androidApp:compileDebugKotlin
+.\gradlew.bat changeCoverage "-PchangeCoverage.base=HEAD"
+.\gradlew.bat :app:shared:check
+```
+
+**Validation results.**
+- 13 pruebas nuevas en verde (6 de la lógica, 7 de Robolectric).
+- `changeCoverage` contra el commit del slice 1: **96.3 %** (26 de 27). Sin cubrir, la línea que
+  conecta el escucha con el mapa, que cubre la E2E.
+- La primera versión de las pruebas tenía comas en el nombre y la guarda `CommonTestNamesTest` la
+  rechazó (iOS no las acepta); se quitaron.
+- `changeCoverage` corrió completas las pruebas de JVM (536) y de Robolectric de `app/shared`, en
+  verde. **`:app:shared:check` se cortó por falta de memoria en la computadora**: quedan sin correr
+  para este slice las pruebas de navegador, la compilación de iOS y `koverVerify`.
+- **Pendiente: la E2E en el emulador**, junto con la del slice 1 (falta memoria libre).
+
+**Deviations.** Ninguna.
+
+**Follow-ups.**
+- Correr `OfflineMapTest` completa (3 pruebas) en el emulador.
+- Con señal muy débil pero comprobada, el reintento puede dejar el mapa sin estilo hasta que MapLibre
+  se rinda (sus esperas son de segundos). Si en el cerro se nota, que el reintento baje primero el
+  estilo y sólo lo cambie cuando lo tenga.
+
+**Recap.** Sin señal el mapa muestra el respaldo con el recorrido; al volver internet comprobado
+vuelve el mapa con calles sin salir del tracker. Las dos cosas faltan de confirmar en el emulador.
+
+**Próximos pasos (opciones).**
+- Slice 3: el mapa de la región, descargado una vez (subir MapLibre a 11.13, generar el PMTiles).
+- Pendiente del usuario: memoria libre para la E2E, y permiso para descargar la herramienta `pmtiles`.

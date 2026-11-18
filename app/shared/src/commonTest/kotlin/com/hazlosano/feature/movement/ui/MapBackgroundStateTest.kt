@@ -64,6 +64,78 @@ class MapBackgroundStateTest {
         assertEquals(MapStyle.FALLBACK, background.shown)
     }
 
+    // ─────── Slice 2: vuelve el mapa al volver la señal ───────
+
+    private fun onFallback() {
+        background.onLoadFailed()
+        background.onStyleLoaded()
+        requested.clear()
+    }
+
+    @Test
+    fun `con el respaldo al volver internet pide el de internet y el aviso sigue hasta que cargue`() {
+        onFallback()
+
+        background.onInternetBack()
+
+        assertEquals(listOf(MapStyle.ONLINE), requested)
+        assertTrue(background.showsOfflineNotice, "el aviso se fue antes de que cargara el estilo")
+    }
+
+    @Test
+    fun `con el estilo de internet ya cargado volver internet no pide nada`() {
+        background.onStyleLoaded()
+        requested.clear()
+
+        background.onInternetBack()
+
+        assertEquals(emptyList(), requested)
+    }
+
+    @Test
+    fun `mientras carga el primer estilo volver internet no pide nada`() {
+        requested.clear()
+
+        background.onInternetBack()
+
+        assertEquals(emptyList(), requested)
+    }
+
+    @Test
+    fun `si ya reintenta volver internet otra vez no lo vuelve a pedir`() {
+        onFallback()
+
+        background.onInternetBack()
+        background.onInternetBack()
+
+        assertEquals(listOf(MapStyle.ONLINE), requested)
+    }
+
+    @Test
+    fun `el reintento carga y el aviso se va`() {
+        onFallback()
+        background.onInternetBack()
+
+        background.onStyleLoaded()
+
+        assertEquals(MapStyle.ONLINE, background.shown)
+        assertFalse(background.showsOfflineNotice)
+    }
+
+    // Pedir un estilo quita el anterior: sin volver al respaldo, el mapa quedaría en blanco.
+    @Test
+    fun `si el reintento falla vuelve a pedir el respaldo`() {
+        onFallback()
+        background.onInternetBack()
+
+        background.onLoadFailed()
+
+        assertEquals(listOf(MapStyle.ONLINE, MapStyle.FALLBACK), requested)
+        background.onStyleLoaded()
+        assertEquals(MapStyle.FALLBACK, background.shown)
+        assertTrue(background.showsOfflineNotice)
+    }
+
     @Test
     fun `volver a empezar con otro mapa intenta otra vez el de internet`() {
         background.onLoadFailed()

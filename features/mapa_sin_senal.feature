@@ -58,14 +58,59 @@ Feature: El mapa sirve donde no hay señal
     When abro el tracker
     Then el mapa carga el estilo de internet y no hay aviso
 
-  # ─────── Slices futuros ───────
+  # ─────── Slice 2 — vuelve el mapa al volver la señal ───────
 
-  @slice-2 @future @androidTest
-  Scenario: Vuelve el mapa al volver la señal
-    Given el tracker abierto con el estilo de respaldo y una salida de 1.2 km grabándose
-    When vuelve la red
-    Then el mapa carga el estilo de internet sin salir de la pantalla
-    And el recorrido de 1.2 km sigue dibujado
+  Note: "vuelve internet" es que Android diga que una red tiene salida a internet **comprobada**
+  (`NET_CAPABILITY_VALIDATED`). Estar conectado a una antena sin datos, o a un Wi-Fi con portal de
+  acceso, no cuenta: reintentar ahí dejaría el mapa sin estilo mientras espera.
+
+  @slice-2
+  Scenario Outline: Qué hace el mapa cuando vuelve internet
+    Given el mapa <estado>
+    When vuelve internet
+    Then <resultado>
+
+    Examples:
+      | estado                                  | resultado                                                       |
+      | muestra el fondo de respaldo            | pide el estilo de internet, y el aviso sigue hasta que cargue    |
+      | muestra el estilo de internet           | no pide nada                                                     |
+      | todavía carga el estilo de internet     | no pide nada                                                     |
+      | ya reintenta el estilo de internet      | no lo vuelve a pedir                                             |
+
+  @slice-2
+  Scenario: El reintento carga y el aviso se va
+    Given el mapa reintenta el estilo de internet desde el fondo de respaldo
+    When el estilo de internet carga
+    Then el mapa muestra el estilo de internet y ya no hay aviso
+
+  @slice-2
+  Scenario: Si el reintento falla, vuelve el respaldo
+    Given el mapa reintenta el estilo de internet desde el fondo de respaldo
+    When el estilo de internet falla otra vez
+    Then el mapa vuelve a pedir el fondo de respaldo, para no quedarse sin estilo
+
+  @slice-2
+  Scenario Outline: Cuándo dice Android que volvió internet
+    Given el app escucha los cambios de la red
+    When la red "wlan0" informa <capacidades>
+    Then <aviso>
+
+    Examples:
+      | capacidades                                        | aviso                        | reason                                  |
+      | INTERNET y VALIDATED                               | avisa que volvió internet    | hay salida comprobada                   |
+      | INTERNET sin VALIDATED                             | no avisa                     | antena sin datos o portal de acceso     |
+      | INTERNET y VALIDATED, dos veces seguidas           | avisa una sola vez           | la misma red no vuelve dos veces        |
+      | VALIDATED, la pierde y la recupera                 | avisa dos veces              | cada vuelta cuenta                      |
+
+  @slice-2 @androidTest
+  Scenario: Al quitar el modo avión vuelve el mapa con calles
+    # Sólo en el emulador: hace falta MapLibre de verdad y prender la red del dispositivo.
+    Given el tracker abierto sin red, con el aviso de sin señal
+    When quito el modo avión
+    Then el aviso desaparece sin salir de la pantalla
+    And el estilo de internet carga con las capas del recorrido montadas encima
+
+  # ─────── Slices futuros ───────
 
   @slice-3 @future
   Scenario: El mapa de la región se baja una vez y sirve sin señal
