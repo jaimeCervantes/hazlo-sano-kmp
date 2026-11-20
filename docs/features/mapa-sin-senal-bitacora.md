@@ -326,3 +326,72 @@ tracker lo usa primero, con o sin señal. Falta verlo en el emulador o en el tel
 
 **Recap.** La E2E comprobó que el mapa de la región funciona en un dispositivo, y destapó que sin red y
 sin él el mapa se quedaba sin estilo. Con el plazo de 10 s pasa al respaldo; falta verlo en el emulador.
+
+## 2026-11-20 — El plazo en verde en el emulador, y la prueba en el teléfono
+
+**Objective.** Ver en verde los slices 1 y 2 con el plazo de 10 s, y probar el mapa sin señal en el
+teléfono de verdad, con sus datos y su caché.
+
+**Segunda corrida de `OfflineMapTest`: 3 de 4 en verde.**
+- **Slice 1, en verde.** Recién instalado y sin red: se pide el de internet, a los 10.03 s se pide el
+  respaldo y carga en 62 ms. Al volver la red en el `tearDown`, se reintenta el de internet.
+- **Slice 2, en verde.** Lo mismo, y al quitar el modo avión el de internet carga en 3.8 s y el aviso
+  se va.
+- **Con señal, en verde.**
+- **Slice 3, en rojo, otra vez por la prueba.** Al reabrir el tracker, «Empezar una salida» se volvió
+  a dibujar entre encontrarlo y tocarlo (`StaleObjectException` en `tapUntil`). El mapa no llegó a
+  entrar; en la primera corrida esta misma prueba pasó.
+
+**Prueba en el teléfono.** Se instaló encima el APK de debug de `b1f8b00`, que guarda los datos, y
+antes se respaldó la base (el checksum es igual al del teléfono). Los pasos se dieron por `adb`, sin
+tocar «Iniciar»; al terminar, el modo avión quedó apagado y la pantalla vuelve a apagarse sola.
+- **Sin red y sin el mapa de la región**, el estilo de internet sale de la copia de MapLibre en 82 ms,
+  sin aviso. Es lo previsto («respaldo, no reemplazo»). El respaldo a los 10 s sólo pasa sin esa copia,
+  como recién instalado, y eso lo cubre la E2E: en el teléfono no se ve sin borrar la caché. Con la
+  copia, sólo hay teselas de lo que ya se vio con señal: una salida abierta antes se ve con calles; una
+  zona nueva, o el zoom 16 del tracker, no tendría.
+- **La descarga en Ajustes**: 11 s por wifi, «Guardado.», el archivo con sus 14 296 342 bytes.
+- **Con el mapa bajado, el app cerrada y sin red**, se pide el de la región y carga en 68 ms con 77
+  capas, sin quejas de MapLibre. En el detalle de una salida se ven calles, veredas, los nombres de los
+  pueblos (las fuentes de los assets) y el recorrido encima; con zoom 16, más allá del máximo del
+  archivo, se siguen dibujando.
+- **Con señal y el mapa bajado** también se pide el de la región, como manda el slice 3.
+
+**Decisions + rationale.**
+- **`tapUntil` aguanta que el botón se vaya al tocarlo**: anota la `StaleObjectException` y el
+  siguiente intento lo busca otra vez.
+- **Prender el modo avión a mano pide esperar**: la red tarda unos segundos en irse. La primera mirada
+  sin red en el teléfono se hizo a los 4 s y no contó; se repitió esperando `Active default network:
+  none` en `dumpsys connectivity`, como hace `setNetwork` en la E2E.
+
+**Files touched.**
+- `app/e2e/.../HazloSanoApp.kt`: `tapUntil`.
+
+**Key commands.**
+```
+.\gradlew.bat :app:androidApp:assembleDebug
+adb install -r C:\Users\HP\HazloSano-apks\hazlosano-1.0-2026-11-20-b1f8b00.apk
+adb exec-out run-as com.hazlosano cat databases/hazlosano.db > hazlosano.db
+adb shell cmd connectivity airplane-mode enable
+adb logcat -d -s MovementMap:I
+.\gradlew.bat :app:e2e:pixel6Api35DebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=com.hazlosano.e2e.OfflineMapTest" --rerun
+```
+
+**Validation results.**
+- Segunda corrida de `OfflineMapTest`: 3 de 4, arriba.
+- Tercera corrida, con `tapUntil` arreglado: **4 de 4 en verde**. El toque no se volvió a perder,
+  así que el arreglo no llegó a usarse. Slice 1: respaldo a los 10.02 s. Slice 2: el de internet
+  vuelve en 2.2 s. Slice 3: el de la región, 77 capas, en 0.2 s.
+- En el slice 3 también se vio que el plazo se cancela al salir el mapa de pantalla. Se pidió el de
+  internet, se pasó a Ajustes a bajar el mapa y en más de 10 s no se pidió el respaldo: el plazo no
+  tocó un mapa ya destruido.
+
+**Deviations.** Ninguna.
+
+**Follow-ups.**
+- Slice 4: elegir el mapa según la zona.
+- En el cerro, con el mapa de la región bajado: ver el tracker con GPS de verdad.
+
+**Recap.** `OfflineMapTest`, 4 de 4 en verde. El plazo de 10 s funciona en el emulador: recién
+instalado y sin red, el mapa pasa al respaldo con el recorrido y vuelve a las calles con la red. En el teléfono, el mapa de la región se
+baja en segundos y sin red dibuja calles y veredas con el recorrido encima.
