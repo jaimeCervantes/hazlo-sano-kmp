@@ -40,6 +40,9 @@
 - **Lo que decide qué estilo usar es lógica pura** (cargando, de internet, de respaldo), probada con
   pruebas unitarias. MapLibre no corre en Robolectric: el resto se prueba en el emulador con los datos
   apagados.
+- **Un estilo que no carga en 10 s cuenta como falla** (`MapBackgroundState.LOAD_TIMEOUT`). Sin red,
+  MapLibre 11.13 no avisa que falló: guarda la petición hasta que vuelva la red. Lo descubrió la E2E
+  del 2026-11-20. El plazo cubre también la red que dice tener internet y no trae nada.
 - El mapa existe sólo en Android; las otras plataformas siguen con su texto.
 
 **Criterios de aceptación.**
@@ -67,7 +70,8 @@ carga el de internet sin que haya que salir y entrar. El recorrido no se pierde 
 - Con el aviso de sin señal en pantalla, quitar el modo avión carga el estilo de internet y quita el
   aviso sin salir del tracker.
 - Una red sin internet comprobado no dispara nada.
-- Un reintento fallido deja el fondo de respaldo, no el mapa en blanco.
+- Un reintento fallido deja el fondo de respaldo, no el mapa en blanco. Un reintento que no carga en
+  10 s también.
 
 ### Slice 3 — el mapa de una región, descargado una vez
 

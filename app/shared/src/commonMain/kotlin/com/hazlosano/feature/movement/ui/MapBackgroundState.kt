@@ -6,6 +6,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** De dónde sale el fondo del mapa. */
 enum class MapStyle {
@@ -39,9 +44,15 @@ enum class MapStyle {
  * mapa cargaría sin calles; el archivo de la región no depende de eso. Si no carga, se sigue como sin
  * él: el de internet y luego el respaldo.
  *
- * La plataforma que dibuja el mapa llama a [start] con la forma de cargar un estilo, y avisa con
- * [onStyleLoaded], [onLoadFailed] y [onInternetBack]. Las demás no la usan y el estado se queda
- * cargando, sin aviso.
+ * **Cada estilo pedido tiene [LOAD_TIMEOUT] para cargar**, y si no, cuenta como falla. Sin red,
+ * MapLibre no avisa que falló: guarda la petición hasta que vuelva la red, y el mapa se quedaba sin
+ * estilo y sin aviso. El plazo cubre también la red que dice tener internet y no trae nada. El estilo
+ * de la región, que se lee del teléfono, carga en menos de un segundo; el de internet, con señal, en
+ * dos.
+ *
+ * La plataforma que dibuja el mapa llama a [start] con la forma de cargar un estilo y de esperar un
+ * plazo, y avisa con [onStyleLoaded], [onLoadFailed] y [onInternetBack]. Las demás no la usan y el
+ * estado se queda cargando, sin aviso.
  */
 @Stable
 class MapBackgroundState {
@@ -54,10 +65,23 @@ class MapBackgroundState {
 
     private var requested: MapStyle? = null
     private var load: (MapStyle) -> Unit = {}
+    private var scheduleTimeout: (after: Duration, onTimeout: () -> Unit) -> Unit = { _, _ -> }
 
-    /** @param regionReady si el mapa de la región está guardado en el teléfono. */
-    fun start(regionReady: Boolean = false, load: (MapStyle) -> Unit) {
+    /** Cuántos estilos se han pedido: el plazo de uno que ya se reemplazó no debe cortar al siguiente. */
+    private var requests = 0
+
+    /**
+     * @param regionReady si el mapa de la región está guardado en el teléfono.
+     * @param scheduleTimeout corre `onTimeout` pasado `after`, en el hilo del mapa, mientras el mapa
+     *   siga en pantalla.
+     */
+    fun start(
+        regionReady: Boolean = false,
+        scheduleTimeout: (after: Duration, onTimeout: () -> Unit) -> Unit = { _, _ -> },
+        load: (MapStyle) -> Unit,
+    ) {
         this.load = load
+        this.scheduleTimeout = scheduleTimeout
         shown = null
         request(if (regionReady) MapStyle.REGION else MapStyle.ONLINE)
     }
@@ -85,9 +109,27 @@ class MapBackgroundState {
 
     private fun request(style: MapStyle) {
         requested = style
+        val request = ++requests
         load(style)
+        scheduleTimeout(LOAD_TIMEOUT) { if (request == requests) onLoadFailed() }
+    }
+
+    companion object {
+        val LOAD_TIMEOUT: Duration = 10.seconds
     }
 }
 
 @Composable
 fun rememberMapBackgroundState(): MapBackgroundState = remember { MapBackgroundState() }
+
+/**
+ * La forma de esperar un plazo de [MapBackgroundState.start] sobre un alcance de corrutinas: corre
+ * [onTimeout] pasado [after], salvo que el alcance se cancele antes. Con el alcance de la pantalla del
+ * mapa, un plazo que se vence cuando el mapa ya se fue no lo toca.
+ */
+fun CoroutineScope.scheduleTimeout(after: Duration, onTimeout: () -> Unit) {
+    launch {
+        delay(after)
+        onTimeout()
+    }
+}

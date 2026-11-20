@@ -248,3 +248,81 @@ tracker lo usa primero, con o sin señal. Falta verlo en el emulador o en el tel
 **Próximos pasos (opciones).**
 - Correr la E2E y el `check` (pendiente: memoria libre).
 - Slice 4: cualquier zona, y elegir el mapa según dónde se está.
+
+## 2026-11-20 — Primera corrida de la E2E: sin red MapLibre no avisa, plazo propio de 10 s
+
+**Objective.** Correr lo pendiente de los slices 1 a 3: `:app:shared:check` y las 4 pruebas de
+`OfflineMapTest`, que nunca habían corrido por falta de memoria.
+
+**Resultados de la primera corrida.**
+- `:app:shared:check`: en verde, con `koverVerify`.
+- `OfflineMapTest`: **2 de 4 en verde**.
+  - **Slice 3, en verde.** Con el mapa de la región bajado y el modo avión, el mapa carga el estilo
+    de la región con 77 capas, en 0.4 s, y MapLibre no se queja del PMTiles ni de las fuentes. Era lo
+    único que faltaba ver en un dispositivo.
+  - **Con señal, en verde.** El estilo de internet carga en 1.8 s.
+  - **Slice 2, en rojo, por un fallo real.** Sin red, el app pidió el estilo de internet y en 50 s no
+    llegó ni la carga ni la falla. Al volver la red, MapLibre bajó el estilo. **MapLibre 11.13 no
+    avisa que falló sin red**: guarda la petición hasta que vuelve. Sin aviso no se pide el respaldo,
+    y el mapa queda sin estilo y sin aviso, justo lo que el slice 1 venía a quitar. Es lo que la
+    bitácora del slice 1 dejó previsto: «si no avisara, hace falta un plazo de espera propio».
+  - **Slice 1, en rojo, por un fallo de la prueba.** El toque en «Empezar una salida» se perdió
+    mientras la pantalla todavía cambiaba, y el tracker no se abrió. El mapa no llegó a entrar.
+
+**Decisions + rationale.**
+- **Cada estilo pedido tiene 10 s para cargar**, y si no, cuenta como falla
+  (`MapBackgroundState.LOAD_TIMEOUT`). Medido en el emulador: la región carga en 0.4 s y el de
+  internet, con señal, en 1.8 s; 10 s deja margen para señal lenta. El plazo cubre también el caso
+  del cerro que el slice 2 dejó como riesgo: una red que dice tener internet y no trae nada.
+- **El plazo de un estilo ya reemplazado no corta al siguiente.** Cada petición lleva un número; si
+  MapLibre avisa que falló la región y se pide la de internet, el plazo viejo no cuenta.
+- **La lógica sigue siendo común.** El estado recibe cómo esperar un plazo
+  (`scheduleTimeout`). Android le pasa el alcance de corrutinas de la composición, que corre en el
+  hilo principal y se cancela cuando el mapa sale de pantalla: un plazo vencido nunca toca un mapa ya
+  destruido. Las pruebas comunes vencen los plazos a mano y prueban la cancelación con tiempo virtual.
+- **`tapUntil` sigue esperando si el botón ya no está**: el toque sí llegó y la pantalla nueva sólo
+  tarda. Antes el reintento esperaba al botón que ya no estaba y fallaba. `openTracker` lo usa para
+  «Empezar una salida».
+- **`minBound` de `app/shared` sube de 69 a 70**: la cobertura está en 70.8 %.
+
+**Files touched.**
+- `app/shared/src/commonMain/.../feature/movement/ui/MapBackgroundState.kt`: el plazo y
+  `CoroutineScope.scheduleTimeout`.
+- `app/shared/src/androidMain/.../feature/movement/ui/MovementMap.android.kt`: le pasa el alcance.
+- `app/shared/src/commonTest/.../feature/movement/ui/MapBackgroundStateTest.kt`: 7 pruebas nuevas.
+- `app/e2e/.../HazloSanoApp.kt`: `tapUntil` y `openTracker`.
+- `app/shared/build.gradle.kts`: `minBound(70)`.
+- Docs: `docs/features/mapa-sin-senal.md`, `features/mapa_sin_senal.feature`.
+
+**Key commands.**
+```
+.\gradlew.bat :app:shared:check
+.\gradlew.bat :app:e2e:pixel6Api35DebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=com.hazlosano.e2e.OfflineMapTest" --rerun
+.\gradlew.bat :app:shared:jvmTest --tests "*MapBackgroundStateTest"
+.\gradlew.bat :app:androidApp:compileDebugKotlin :app:e2e:compileDebugKotlin
+.\gradlew.bat changeCoverage "-PchangeCoverage.base=HEAD"
+.\gradlew.bat :app:shared:koverLog
+.\gradlew.bat :app:shared:koverVerify
+```
+
+**Validation results.**
+- `MapBackgroundStateTest`: 23 en verde, 7 nuevas.
+- `changeCoverage` contra el commit del slice 3: la primera vez **53.8 %**, en rojo; las 6 líneas que
+  lanzaban el plazo en Android sólo las cubre la E2E. Esas líneas pasaron a
+  `CoroutineScope.scheduleTimeout`, con sus pruebas. Después, **83.3 %** (10 de 12); sin cubrir, las
+  2 líneas de `MovementMap.android.kt` que le pasan el alcance. Corrió completas las pruebas de JVM y
+  de Robolectric de `app/shared`, en verde.
+- `koverVerify` en verde con el mínimo nuevo, y `:app:shared:check` completo con el arreglo, en verde.
+- **La segunda corrida de `OfflineMapTest`, con el arreglo, la detuvo Claude Code por falta de memoria
+  en la computadora**, cuando ya había compilado e instalado el APK. No se relanzó. Falta ver en verde
+  los slices 1 y 2.
+
+**Deviations.** Ninguna con lo acordado: el plazo propio estaba previsto desde el slice 1.
+
+**Follow-ups.**
+- Correr `OfflineMapTest` (las 4) con memoria libre.
+- Probar en el teléfono: bajar el mapa en Ajustes, poner el modo avión y abrir el tracker.
+- Slice 4: elegir el mapa según la zona.
+
+**Recap.** La E2E comprobó que el mapa de la región funciona en un dispositivo, y destapó que sin red y
+sin él el mapa se quedaba sin estilo. Con el plazo de 10 s pasa al respaldo; falta verlo en el emulador.

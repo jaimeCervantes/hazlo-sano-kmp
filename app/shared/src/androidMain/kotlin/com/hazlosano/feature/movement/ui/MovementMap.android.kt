@@ -9,6 +9,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -72,6 +73,7 @@ actual fun MovementMap(
     val currentUserLocation by rememberUpdatedState(userLocation)
 
     val context: Context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val mapView = remember(context) {
         MapLibre.getInstance(context)
         // Texture mode renders into the view hierarchy instead of a SurfaceView with its own
@@ -122,7 +124,8 @@ actual fun MovementMap(
                         )
                     }
                     val regionReady = offlineMapRepository().state.value == OfflineMapState.Ready
-                    background.start(regionReady) { requested ->
+                    // El alcance de la composición corre en el hilo principal, el de MapLibre.
+                    background.start(regionReady, scope::scheduleTimeout) { requested ->
                         Log.i(TAG, "se pide el estilo $requested")
                         map.setStyle(requested.toStyleBuilder(context), showLoadedStyle)
                     }

@@ -1,16 +1,34 @@
 package com.hazlosano.feature.movement.ui
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /** `features/mapa_sin_senal.feature`, slices 1 a 3: qué estilo muestra el mapa según lo que pase al cargar. */
 class MapBackgroundStateTest {
 
     private val requested = mutableListOf<MapStyle>()
-    private val background = MapBackgroundState().apply { start { requested += it } }
+
+    /** Los plazos que pidió el estado, en orden: la prueba decide cuándo se vencen. */
+    private val timeouts = mutableListOf<Pair<Duration, () -> Unit>>()
+    private val background = MapBackgroundState().apply { start(scheduleTimeout = ::schedule) { requested += it } }
+
+    private fun schedule(after: Duration, onTimeout: () -> Unit) {
+        timeouts += after to onTimeout
+    }
+
+    private fun expire(index: Int) = timeouts[index].second()
 
     @Test
     fun `al empezar pide el estilo de internet y no hay aviso mientras carga`() {
@@ -140,7 +158,8 @@ class MapBackgroundStateTest {
 
     private fun startWithRegion(): MapBackgroundState {
         requested.clear()
-        return MapBackgroundState().apply { start(regionReady = true) { requested += it } }
+        timeouts.clear()
+        return MapBackgroundState().apply { start(regionReady = true, scheduleTimeout = ::schedule) { requested += it } }
     }
 
     @Test
@@ -201,5 +220,87 @@ class MapBackgroundStateTest {
         assertEquals(listOf(MapStyle.ONLINE, MapStyle.FALLBACK, MapStyle.ONLINE), requested)
         assertNull(background.shown)
         assertFalse(background.showsOfflineNotice)
+    }
+
+    // ─────── Sin red MapLibre no avisa que falló: el plazo propio ───────
+    // MapLibre 11.13 guarda la petición hasta que vuelva la red. Sin plazo, recién instalado y sin
+    // señal, el mapa se quedaba sin estilo y sin aviso.
+
+    @Test
+    fun `cada estilo pedido tiene diez segundos para cargar`() {
+        assertEquals(listOf(10.seconds), timeouts.map { it.first })
+    }
+
+    @Test
+    fun `si el de internet no carga a tiempo pide el de respaldo y al cargarlo avisa`() {
+        expire(0)
+
+        assertEquals(listOf(MapStyle.ONLINE, MapStyle.FALLBACK), requested)
+        background.onStyleLoaded()
+        assertTrue(background.showsOfflineNotice)
+    }
+
+    @Test
+    fun `si carga a tiempo vencer el plazo no cambia nada`() {
+        background.onStyleLoaded()
+
+        expire(0)
+
+        assertEquals(listOf(MapStyle.ONLINE), requested)
+        assertEquals(MapStyle.ONLINE, background.shown)
+    }
+
+    // MapLibre avisa del de la región y se pide el de internet: el plazo viejo no le quita el suyo.
+    @Test
+    fun `el plazo de un estilo que ya fallo no corta el del siguiente`() {
+        startWithRegion().onLoadFailed()
+
+        expire(0)
+        assertEquals(listOf(MapStyle.REGION, MapStyle.ONLINE), requested)
+
+        expire(1)
+        assertEquals(listOf(MapStyle.REGION, MapStyle.ONLINE, MapStyle.FALLBACK), requested)
+    }
+
+    // Con señal comprobada pero tan débil que no trae nada, el respaldo vuelve en vez de quedar en blanco.
+    @Test
+    fun `si el reintento al volver internet no carga a tiempo vuelve el respaldo`() {
+        expire(0)
+        background.onStyleLoaded()
+        requested.clear()
+
+        background.onInternetBack()
+        expire(timeouts.lastIndex)
+
+        assertEquals(listOf(MapStyle.ONLINE, MapStyle.FALLBACK), requested)
+    }
+
+    // Lo que usa el mapa de Android: el alcance de la pantalla.
+    @Test
+    fun `el plazo en un alcance se vence justo a su tiempo`() = runTest {
+        var expired = false
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler))
+
+        scope.scheduleTimeout(10.seconds) { expired = true }
+
+        advanceTimeBy(10.seconds - 1.milliseconds)
+        assertFalse(expired, "se venció antes de tiempo")
+        advanceTimeBy(1.milliseconds)
+        runCurrent()
+        assertTrue(expired)
+    }
+
+    // Al salir el mapa de pantalla se cancela su alcance: un plazo vencido no toca un mapa destruido.
+    @Test
+    fun `si el alcance se cancela antes el plazo no se vence`() = runTest {
+        var expired = false
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler))
+
+        scope.scheduleTimeout(10.seconds) { expired = true }
+        advanceTimeBy(5.seconds)
+        scope.cancel()
+        advanceTimeBy(20.seconds)
+
+        assertFalse(expired)
     }
 }

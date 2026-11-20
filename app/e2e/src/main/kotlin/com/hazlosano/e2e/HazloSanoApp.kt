@@ -110,8 +110,7 @@ class HazloSanoApp {
 
     fun openTracker() {
         bottomTab("Movimiento").click()
-        await(By.text("Empezar una salida")).click()
-        await(By.text("Iniciar"))
+        tapUntil(By.text("Empezar una salida"), shows = By.text("Iniciar"))
     }
 
     /**
@@ -168,12 +167,14 @@ class HazloSanoApp {
         device.wait(Until.gone(selector), timeoutMs)
 
     /**
-     * En un emulador lento el primer toque puede llegar antes de que el botón responda: se repite
-     * mientras no aparezca lo que el toque tenía que traer.
+     * En un emulador lento el primer toque puede llegar antes de que el botón responda, o mientras la
+     * pantalla todavía cambia: se repite mientras no aparezca lo que el toque tenía que traer. Si el
+     * botón ya no está, el toque sí llegó y la pantalla nueva sólo tarda: se sigue esperando.
      */
     fun tapUntil(target: BySelector, shows: BySelector) {
-        repeat(3) {
-            (device.findObject(target) ?: await(target)).click()
+        repeat(3) { attempt ->
+            val button = device.findObject(target) ?: if (attempt == 0) await(target) else null
+            button?.click()
             if (find(shows, UI_TIMEOUT_MS / 3) != null) return
         }
         fail("tocar $target no llevó a $shows. En pantalla: ${textsOnScreen()}")

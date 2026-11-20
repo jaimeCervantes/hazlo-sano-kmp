@@ -31,6 +31,13 @@ Feature: El mapa sirve donde no hay señal
       | el estilo de internet carga                    | el estilo de internet   | no hay aviso              | con señal, como hoy                      |
       | el estilo de internet carga desde la caché     | el estilo de internet   | no hay aviso              | sin señal pero ya visto antes; para MapLibre es el mismo aviso de carga |
       | falla con "Failed to load style: no network"   | el estilo de respaldo   | se ve el aviso sin señal  | sin señal y sin copia: hoy, pantalla en blanco |
+      | pasan 10 s sin que cargue ni falle             | el estilo de respaldo   | se ve el aviso sin señal  | sin red, MapLibre 11.13 espera la red sin avisar que falló |
+
+  @slice-1
+  Scenario: El plazo de un estilo que ya se reemplazó no corta al siguiente
+    Given el estilo de la región falló y el mapa pidió el de internet
+    When se vencen los 10 s del de la región
+    Then el de internet sigue con sus propios 10 s
 
   @slice-1
   Scenario: Una falla después de cargar no cambia el estilo
@@ -84,10 +91,15 @@ Feature: El mapa sirve donde no hay señal
     Then el mapa muestra el estilo de internet y ya no hay aviso
 
   @slice-2
-  Scenario: Si el reintento falla, vuelve el respaldo
+  Scenario Outline: Si el reintento no carga, vuelve el respaldo
     Given el mapa reintenta el estilo de internet desde el fondo de respaldo
-    When el estilo de internet falla otra vez
+    When <pasa>
     Then el mapa vuelve a pedir el fondo de respaldo, para no quedarse sin estilo
+
+    Examples:
+      | pasa                                      | reason                                          |
+      | el estilo de internet falla otra vez      |                                                 |
+      | pasan 10 s sin que cargue                 | señal comprobada pero tan débil que no trae nada |
 
   @slice-2
   Scenario Outline: Cuándo dice Android que volvió internet
