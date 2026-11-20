@@ -6,6 +6,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -170,11 +171,18 @@ class HazloSanoApp {
      * En un emulador lento el primer toque puede llegar antes de que el botón responda, o mientras la
      * pantalla todavía cambia: se repite mientras no aparezca lo que el toque tenía que traer. Si el
      * botón ya no está, el toque sí llegó y la pantalla nueva sólo tarda: se sigue esperando.
+     *
+     * El botón también puede irse entre encontrarlo y tocarlo, si la pantalla se vuelve a dibujar
+     * justo entonces (`StaleObjectException`): el siguiente intento lo busca otra vez.
      */
     fun tapUntil(target: BySelector, shows: BySelector) {
         repeat(3) { attempt ->
             val button = device.findObject(target) ?: if (attempt == 0) await(target) else null
-            button?.click()
+            try {
+                button?.click()
+            } catch (_: StaleObjectException) {
+                Log.w(TAG, "$target se fue al tocarlo: la pantalla se volvió a dibujar")
+            }
             if (find(shows, UI_TIMEOUT_MS / 3) != null) return
         }
         fail("tocar $target no llevó a $shows. En pantalla: ${textsOnScreen()}")
