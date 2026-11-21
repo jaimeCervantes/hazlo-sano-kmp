@@ -356,6 +356,11 @@ tocar «Iniciar»; al terminar, el modo avión quedó apagado y la pantalla vuel
   pueblos (las fuentes de los assets) y el recorrido encima; con zoom 16, más allá del máximo del
   archivo, se siguen dibujando.
 - **Con señal y el mapa bajado** también se pide el de la región, como manda el slice 3.
+- **Con el APK optimizado** (`assembleBenchmark` de `d864198`, R8), instalado encima y con otro
+  respaldo antes, R8 no rompió nada:
+  - sin red, el mapa de la región carga con 77 capas, en el detalle y en el tracker;
+  - borrar y volver a bajar el mapa funciona, en 9 s;
+  - el app abre en 0.7 s, contra 2.6 a 3.8 s del de debug.
 
 **Decisions + rationale.**
 - **`tapUntil` aguanta que el botón se vaya al tocarlo**: anota la `StaleObjectException` y el
