@@ -15,7 +15,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * `features/mapa_sin_senal.feature`, slices 1 a 3, los escenarios `@androidTest`: hace falta MapLibre
+ * `features/mapa_sin_senal.feature`, slices 1, 2, 3 y 5, los escenarios `@androidTest`: hace falta MapLibre
  * de verdad, que no corre en la computadora, y apagar la red del dispositivo.
  *
  * Que las capas se montaron se lee del registro del mapa: cuántas capas tiene el estilo al cargar.
@@ -127,8 +127,43 @@ class OfflineMapTest {
         assertTrue(mapLibreProblems.isEmpty(), "MapLibre se quejó del mapa de la región:\n${mapLibreProblems.joinToString("\n")}")
     }
 
+    /**
+     * Slice 5: con la región y el relieve bajados y «Relieve» elegido, sin señal el mapa dibuja las
+     * sombras y las curvas. Que MapLibre lea la altura (WebP, «terrarium») y las curvas de los dos
+     * PMTiles sólo se ve aquí.
+     */
+    @Test
+    fun con_el_relieve_bajado_y_elegido_sin_senal_el_mapa_lo_dibuja() {
+        app.launch()
+        app.openTracker()
+        app.downloadRegionMap()
+        app.downloadReliefAndChooseIt()
+
+        app.shell("am force-stop ${HazloSanoApp.APP}")
+        app.setNetwork(enabled = false)
+        app.shell("logcat -c")
+        app.launch()
+        app.openTracker()
+
+        val log = awaitValue(UI_TIMEOUT_MS) { app.mapLog().takeIf { LAYERS.containsMatchIn(it) } }
+        assertNotNull(log, "el estilo de relieve no terminó de cargar:\n${app.mapLog()}")
+        assertTrue("se pide el estilo RELIEF" in log, "no se pidió el de relieve:\n$log")
+        assertFalse("se pide el estilo REGION" in log, "el de relieve falló y se pidió el de la región:\n$log")
+        val layers = LAYERS.findAll(log).last().groupValues[1].toInt()
+        assertTrue(layers > REGION_LAYERS + RELIEF_LAYERS, "el de relieve cargó con $layers capas:\n$log")
+        assertNull(app.find(offlineNotice, SHORT_TIMEOUT_MS), "con el relieve se avisó que no hay señal")
+
+        Thread.sleep(MAP_DRAW_MS)
+        val mapLibreProblems = app.shell("logcat -d -s Mbgl:W").lines()
+            .filter { line -> listOf("pmtiles", "relieve", "curvas", "dem", "glyph").any { it in line.lowercase() } }
+        assertTrue(mapLibreProblems.isEmpty(), "MapLibre se quejó del relieve:\n${mapLibreProblems.joinToString("\n")}")
+    }
+
     private companion object {
         val LAYERS = Regex("""style loaded, layers=(\d+)""")
+
+        /** Las de `assets/map/relief_layers.json`: sombras, dos de curvas y sus alturas. */
+        const val RELIEF_LAYERS = 4
 
         /** Las de `assets/map/region_style.json`. Con las propias montadas encima debe haber más. */
         const val REGION_LAYERS = 68

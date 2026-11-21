@@ -7,6 +7,7 @@ import com.hazlosano.domain.feature.movement.model.OfflineMapState
 import com.hazlosano.domain.feature.movement.repository.OfflineMapRepository
 import com.hazlosano.domain.settings.AppSettingsRepository
 import com.hazlosano.domain.settings.LanguagePreference
+import com.hazlosano.domain.settings.MapStylePreference
 import com.hazlosano.domain.settings.ThemePreference
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -24,6 +25,7 @@ import kotlinx.coroutines.launch
 class SettingsViewModel(
     private val repository: AppSettingsRepository,
     private val offlineMap: OfflineMapRepository = UnavailableOfflineMap,
+    private val reliefMap: OfflineMapRepository = UnavailableOfflineMap,
 ) : ViewModel() {
 
     /** El mapa para usar sin señal. Su descarga no depende de esta pantalla: sigue si se sale. */
@@ -35,6 +37,28 @@ class SettingsViewModel(
 
     fun deleteOfflineMap() {
         offlineMap.delete()
+    }
+
+    /** El relieve, que se dibuja sobre el mapa de la región. Se baja igual que él. */
+    val reliefMapState: StateFlow<OfflineMapState> = reliefMap.state
+
+    fun downloadReliefMap() {
+        reliefMap.download()
+    }
+
+    fun deleteReliefMap() {
+        reliefMap.delete()
+    }
+
+    val mapStylePreference: StateFlow<MapStylePreference> = repository.mapStylePreference()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = MapStylePreference.DEFAULT,
+        )
+
+    fun chooseMapStyle(preference: MapStylePreference) {
+        viewModelScope.launch { repository.setMapStylePreference(preference) }
     }
 
     val themePreference: StateFlow<ThemePreference> = repository.themePreference()

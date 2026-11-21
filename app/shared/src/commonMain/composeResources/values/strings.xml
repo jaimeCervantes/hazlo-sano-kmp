@@ -157,6 +157,13 @@
     <string name="settings_offline_map_delete">Borrar</string>
     <string name="settings_offline_map_failed">No se pudo descargar. Revisa la señal e inténtalo otra vez.</string>
     <string name="settings_offline_map_retry">Reintentar</string>
+    <string name="settings_relief_description">Relieve: curvas de nivel cada 20 m y sombras del terreno, para ver dónde sube. Se dibuja sobre el mapa de la región.</string>
+    <string name="settings_relief_ready">Guardado. Elige «Relieve» abajo para verlo.</string>
+    <string name="settings_map_style_title">Estilo del mapa</string>
+    <string name="settings_map_style_streets">Calles</string>
+    <string name="settings_map_style_streets_description">Calles, veredas y nombres.</string>
+    <string name="settings_map_style_relief">Relieve</string>
+    <string name="settings_map_style_relief_description">Lo mismo, con curvas de nivel y sombras del terreno.</string>
 
     <!-- La marca. No se traduce: es un nombre propio. Vive en el catálogo igualmente para que
          ninguna pantalla lleve texto visible escrito dentro. -->

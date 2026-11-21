@@ -5,6 +5,7 @@ import app.cash.sqldelight.coroutines.mapToOneOrNull
 import com.hazlosano.data.db.HazloSanoDatabase
 import com.hazlosano.domain.settings.AppSettingsRepository
 import com.hazlosano.domain.settings.LanguagePreference
+import com.hazlosano.domain.settings.MapStylePreference
 import com.hazlosano.domain.settings.ThemePreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -17,6 +18,7 @@ import kotlinx.coroutines.withContext
  */
 private const val THEME_KEY = "theme"
 private const val LANGUAGE_KEY = "language"
+private const val MAP_STYLE_KEY = "map_style"
 
 /**
  * Los ajustes, guardados en la base compartida [HazloSanoDatabase].
@@ -46,6 +48,13 @@ class SqlDelightAppSettingsRepository(
 
     override suspend fun setLanguagePreference(preference: LanguagePreference) {
         store(LANGUAGE_KEY, preference.storedValue)
+    }
+
+    override fun mapStylePreference(): Flow<MapStylePreference> =
+        setting(MAP_STYLE_KEY).map { MapStylePreference.fromStoredValue(it) }
+
+    override suspend fun setMapStylePreference(preference: MapStylePreference) {
+        store(MAP_STYLE_KEY, preference.storedValue)
     }
 
     private fun setting(key: String): Flow<String?> =

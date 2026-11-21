@@ -3,6 +3,7 @@ package com.hazlosano.data.settings
 import com.hazlosano.data.db.DatabaseProvider
 import com.hazlosano.domain.settings.AppSettingsRepository
 import com.hazlosano.domain.settings.LanguagePreference
+import com.hazlosano.domain.settings.MapStylePreference
 import com.hazlosano.domain.settings.ThemePreference
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,7 @@ internal fun appSettingsRepository(): AppSettingsRepository =
 internal object InMemoryAppSettingsRepository : AppSettingsRepository {
     private val theme = MutableStateFlow(ThemePreference.DEFAULT)
     private val language = MutableStateFlow(LanguagePreference.DEFAULT)
+    private val mapStyle = MutableStateFlow(MapStylePreference.DEFAULT)
 
     override fun themePreference(): Flow<ThemePreference> = theme.asStateFlow()
 
@@ -39,5 +41,11 @@ internal object InMemoryAppSettingsRepository : AppSettingsRepository {
 
     override suspend fun setLanguagePreference(preference: LanguagePreference) {
         language.value = preference
+    }
+
+    override fun mapStylePreference(): Flow<MapStylePreference> = mapStyle.asStateFlow()
+
+    override suspend fun setMapStylePreference(preference: MapStylePreference) {
+        mapStyle.value = preference
     }
 }

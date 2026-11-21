@@ -36,6 +36,7 @@ import com.hazlosano.core.ui.theme.HazloSpaces
 import com.hazlosano.core.util.map.MapConstants
 import com.hazlosano.domain.feature.movement.model.OfflineMapState
 import com.hazlosano.domain.settings.LanguagePreference
+import com.hazlosano.domain.settings.MapStylePreference
 import com.hazlosano.domain.settings.ThemePreference
 import com.hazlosano.feature.settings.presentation.SettingsViewModel
 import com.hazlosano.feature.settings.presentation.rememberSettingsViewModel
@@ -55,6 +56,13 @@ import hazlosano.app.shared.generated.resources.settings_offline_map_failed
 import hazlosano.app.shared.generated.resources.settings_offline_map_ready
 import hazlosano.app.shared.generated.resources.settings_offline_map_retry
 import hazlosano.app.shared.generated.resources.settings_offline_map_title
+import hazlosano.app.shared.generated.resources.settings_map_style_relief
+import hazlosano.app.shared.generated.resources.settings_map_style_relief_description
+import hazlosano.app.shared.generated.resources.settings_map_style_streets
+import hazlosano.app.shared.generated.resources.settings_map_style_streets_description
+import hazlosano.app.shared.generated.resources.settings_map_style_title
+import hazlosano.app.shared.generated.resources.settings_relief_description
+import hazlosano.app.shared.generated.resources.settings_relief_ready
 import hazlosano.app.shared.generated.resources.settings_theme_dark
 import hazlosano.app.shared.generated.resources.settings_theme_light
 import hazlosano.app.shared.generated.resources.settings_theme_system
@@ -73,8 +81,15 @@ object SettingsTags {
     const val OFFLINE_MAP_DOWNLOAD: String = "settings_offline_map_download"
     const val OFFLINE_MAP_PROGRESS: String = "settings_offline_map_progress"
     const val OFFLINE_MAP_DELETE: String = "settings_offline_map_delete"
+    const val RELIEF_MAP: String = "settings_relief_map"
+    const val RELIEF_MAP_DOWNLOAD: String = "settings_relief_map_download"
+    const val RELIEF_MAP_PROGRESS: String = "settings_relief_map_progress"
+    const val RELIEF_MAP_DELETE: String = "settings_relief_map_delete"
+    const val MAP_STYLE_GROUP: String = "settings_map_style_group"
 
     fun themeOption(preference: ThemePreference): String = "settings_theme_${preference.name}"
+
+    fun mapStyleOption(preference: MapStylePreference): String = "settings_map_style_${preference.name}"
 
     fun languageOption(preference: LanguagePreference): String =
         "settings_language_${preference.name}"
@@ -90,6 +105,8 @@ fun SettingsScreen(
     val theme by viewModel.themePreference.collectAsState()
     val language by viewModel.languagePreference.collectAsState()
     val offlineMap by viewModel.offlineMapState.collectAsState()
+    val reliefMap by viewModel.reliefMapState.collectAsState()
+    val mapStyle by viewModel.mapStylePreference.collectAsState()
 
     SettingsContent(
         theme = theme,
@@ -101,6 +118,11 @@ fun SettingsScreen(
         offlineMap = offlineMap,
         onDownloadOfflineMap = viewModel::downloadOfflineMap,
         onDeleteOfflineMap = viewModel::deleteOfflineMap,
+        reliefMap = reliefMap,
+        onDownloadReliefMap = viewModel::downloadReliefMap,
+        onDeleteReliefMap = viewModel::deleteReliefMap,
+        mapStyle = mapStyle,
+        onChooseMapStyle = viewModel::chooseMapStyle,
     )
 }
 
@@ -122,6 +144,13 @@ fun SettingsContent(
     offlineMap: OfflineMapState = OfflineMapState.Unavailable,
     onDownloadOfflineMap: () -> Unit = {},
     onDeleteOfflineMap: () -> Unit = {},
+    /** El relieve. Se dibuja sobre el mapa de la región, así que sólo se ofrece con ése guardado. */
+    reliefMap: OfflineMapState = OfflineMapState.Unavailable,
+    onDownloadReliefMap: () -> Unit = {},
+    onDeleteReliefMap: () -> Unit = {},
+    /** Se elige con el relieve guardado: antes, las calles son lo único que hay. */
+    mapStyle: MapStylePreference = MapStylePreference.DEFAULT,
+    onChooseMapStyle: (MapStylePreference) -> Unit = {},
 ) {
     Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         HazloTopAppBar(
@@ -189,20 +218,80 @@ fun SettingsContent(
                     )
                 }
                 item {
-                    OfflineMapCard(
+                    MapDownloadCard(
+                        download = REGION_DOWNLOAD,
                         state = offlineMap,
                         onDownload = onDownloadOfflineMap,
                         onDelete = onDeleteOfflineMap,
                     )
+                }
+                if (offlineMap == OfflineMapState.Ready && reliefMap != OfflineMapState.Unavailable) {
+                    item {
+                        MapDownloadCard(
+                            download = RELIEF_DOWNLOAD,
+                            state = reliefMap,
+                            onDownload = onDownloadReliefMap,
+                            onDelete = onDeleteReliefMap,
+                        )
+                    }
+                }
+            }
+
+            if (offlineMap == OfflineMapState.Ready && reliefMap == OfflineMapState.Ready) {
+                settingSection(
+                    titleRes = Res.string.settings_map_style_title,
+                    groupTag = SettingsTags.MAP_STYLE_GROUP,
+                ) {
+                    MapStylePreference.entries.forEach { preference ->
+                        SettingOption(
+                            labelRes = preference.labelRes(),
+                            descriptionRes = preference.descriptionRes(),
+                            selected = mapStyle == preference,
+                            tag = SettingsTags.mapStyleOption(preference),
+                            onSelect = { onChooseMapStyle(preference) },
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/** Bajar, ver cómo va y borrar el mapa de la región. */
+/** Lo que cambia entre bajar un mapa y otro: qué se dice de él, cuánto pesa y cómo se le busca en las pruebas. */
+private class MapDownload(
+    val description: StringResource,
+    val ready: StringResource,
+    val bytes: Long,
+    val cardTag: String,
+    val downloadTag: String,
+    val progressTag: String,
+    val deleteTag: String,
+)
+
+private val REGION_DOWNLOAD = MapDownload(
+    description = Res.string.settings_offline_map_description,
+    ready = Res.string.settings_offline_map_ready,
+    bytes = MapConstants.REGION_MAP_BYTES,
+    cardTag = SettingsTags.OFFLINE_MAP,
+    downloadTag = SettingsTags.OFFLINE_MAP_DOWNLOAD,
+    progressTag = SettingsTags.OFFLINE_MAP_PROGRESS,
+    deleteTag = SettingsTags.OFFLINE_MAP_DELETE,
+)
+
+private val RELIEF_DOWNLOAD = MapDownload(
+    description = Res.string.settings_relief_description,
+    ready = Res.string.settings_relief_ready,
+    bytes = MapConstants.RELIEF_MAP_BYTES + MapConstants.CONTOURS_MAP_BYTES,
+    cardTag = SettingsTags.RELIEF_MAP,
+    downloadTag = SettingsTags.RELIEF_MAP_DOWNLOAD,
+    progressTag = SettingsTags.RELIEF_MAP_PROGRESS,
+    deleteTag = SettingsTags.RELIEF_MAP_DELETE,
+)
+
+/** Bajar, ver cómo va y borrar un mapa para usar sin señal: el de la región o su relieve. */
 @Composable
-private fun OfflineMapCard(
+private fun MapDownloadCard(
+    download: MapDownload,
     state: OfflineMapState,
     onDownload: () -> Unit,
     onDelete: () -> Unit,
@@ -213,29 +302,29 @@ private fun OfflineMapCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = HazloSpaces.gutter)
-            .testTag(SettingsTags.OFFLINE_MAP),
+            .testTag(download.cardTag),
     ) {
         Column(
             modifier = Modifier.padding(HazloSpaces.md),
             verticalArrangement = Arrangement.spacedBy(HazloSpaces.sm),
         ) {
             Text(
-                text = stringResource(Res.string.settings_offline_map_description),
+                text = stringResource(download.description),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             when (state) {
                 OfflineMapState.Missing -> Button(
                     onClick = onDownload,
-                    modifier = Modifier.testTag(SettingsTags.OFFLINE_MAP_DOWNLOAD),
+                    modifier = Modifier.testTag(download.downloadTag),
                 ) {
-                    Text(stringResource(Res.string.settings_offline_map_download, MapConstants.REGION_MAP_BYTES.megabytes()))
+                    Text(stringResource(Res.string.settings_offline_map_download, download.bytes.megabytes()))
                 }
 
                 is OfflineMapState.Downloading -> {
                     LinearProgressIndicator(
                         progress = { state.percent / 100f },
-                        modifier = Modifier.fillMaxWidth().testTag(SettingsTags.OFFLINE_MAP_PROGRESS),
+                        modifier = Modifier.fillMaxWidth().testTag(download.progressTag),
                     )
                     Text(
                         text = stringResource(
@@ -250,14 +339,14 @@ private fun OfflineMapCard(
 
                 OfflineMapState.Ready -> Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = stringResource(Res.string.settings_offline_map_ready),
+                        text = stringResource(download.ready),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(
                         onClick = onDelete,
-                        modifier = Modifier.testTag(SettingsTags.OFFLINE_MAP_DELETE),
+                        modifier = Modifier.testTag(download.deleteTag),
                     ) {
                         Text(stringResource(Res.string.settings_offline_map_delete))
                     }
@@ -271,7 +360,7 @@ private fun OfflineMapCard(
                     )
                     Button(
                         onClick = onDownload,
-                        modifier = Modifier.testTag(SettingsTags.OFFLINE_MAP_DOWNLOAD),
+                        modifier = Modifier.testTag(download.downloadTag),
                     ) {
                         Text(stringResource(Res.string.settings_offline_map_retry))
                     }
@@ -375,4 +464,14 @@ private fun LanguagePreference.labelRes(): StringResource = when (this) {
 private fun LanguagePreference.descriptionRes(): StringResource? = when (this) {
     LanguagePreference.SYSTEM -> Res.string.settings_language_system_description
     else -> null
+}
+
+private fun MapStylePreference.labelRes(): StringResource = when (this) {
+    MapStylePreference.STREETS -> Res.string.settings_map_style_streets
+    MapStylePreference.RELIEF -> Res.string.settings_map_style_relief
+}
+
+private fun MapStylePreference.descriptionRes(): StringResource = when (this) {
+    MapStylePreference.STREETS -> Res.string.settings_map_style_streets_description
+    MapStylePreference.RELIEF -> Res.string.settings_map_style_relief_description
 }

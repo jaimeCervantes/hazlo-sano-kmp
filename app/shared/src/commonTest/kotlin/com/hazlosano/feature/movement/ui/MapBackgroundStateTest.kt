@@ -1,5 +1,6 @@
 package com.hazlosano.feature.movement.ui
 
+import com.hazlosano.domain.settings.MapStylePreference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -15,7 +16,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
-/** `features/mapa_sin_senal.feature`, slices 1 a 3: qué estilo muestra el mapa según lo que pase al cargar. */
+/** `features/mapa_sin_senal.feature`, slices 1, 2, 3 y 5: qué estilo muestra el mapa según lo que pase al cargar. */
 class MapBackgroundStateTest {
 
     private val requested = mutableListOf<MapStyle>()
@@ -159,7 +160,7 @@ class MapBackgroundStateTest {
     private fun startWithRegion(): MapBackgroundState {
         requested.clear()
         timeouts.clear()
-        return MapBackgroundState().apply { start(regionReady = true, scheduleTimeout = ::schedule) { requested += it } }
+        return MapBackgroundState().apply { start(MapStyle.REGION, scheduleTimeout = ::schedule) { requested += it } }
     }
 
     @Test
@@ -288,6 +289,69 @@ class MapBackgroundStateTest {
         advanceTimeBy(1.milliseconds)
         runCurrent()
         assertTrue(expired)
+    }
+
+    // ─────── Slice 5: el relieve, sobre el mapa de la región ───────
+
+    @Test
+    fun `que estilo se pide primero segun lo guardado y lo elegido`() {
+        val cases = listOf(
+            Triple(Pair(true, true), MapStylePreference.RELIEF, MapStyle.RELIEF),
+            Triple(Pair(true, true), MapStylePreference.STREETS, MapStyle.REGION),
+            // Sin el relieve no hay qué dibujar encima.
+            Triple(Pair(true, false), MapStylePreference.RELIEF, MapStyle.REGION),
+            // El relieve va sobre el mapa de la región: sin él, como siempre.
+            Triple(Pair(false, true), MapStylePreference.RELIEF, MapStyle.ONLINE),
+            Triple(Pair(false, false), MapStylePreference.STREETS, MapStyle.ONLINE),
+        )
+
+        for ((saved, preference, expected) in cases) {
+            val (region, relief) = saved
+            assertEquals(
+                expected,
+                firstMapStyle(regionReady = region, reliefReady = relief, preference = preference),
+                "región guardada=$region, relieve guardado=$relief, elegido $preference",
+            )
+        }
+    }
+
+    private fun startWithRelief(): MapBackgroundState {
+        requested.clear()
+        timeouts.clear()
+        return MapBackgroundState().apply { start(MapStyle.RELIEF, scheduleTimeout = ::schedule) { requested += it } }
+    }
+
+    @Test
+    fun `con el relieve carga y no hay aviso`() {
+        val withRelief = startWithRelief()
+
+        withRelief.onStyleLoaded()
+
+        assertEquals(listOf(MapStyle.RELIEF), requested)
+        assertEquals(MapStyle.RELIEF, withRelief.shown)
+        assertFalse(withRelief.showsOfflineNotice)
+    }
+
+    @Test
+    fun `si el de relieve no carga quedan las calles de la region`() {
+        val withRelief = startWithRelief()
+
+        withRelief.onLoadFailed()
+        withRelief.onStyleLoaded()
+
+        assertEquals(listOf(MapStyle.RELIEF, MapStyle.REGION), requested)
+        assertEquals(MapStyle.REGION, withRelief.shown)
+    }
+
+    @Test
+    fun `si no carga ninguno del telefono sigue como sin ellos`() {
+        val withRelief = startWithRelief()
+
+        withRelief.onLoadFailed()
+        expire(timeouts.lastIndex)
+        withRelief.onLoadFailed()
+
+        assertEquals(listOf(MapStyle.RELIEF, MapStyle.REGION, MapStyle.ONLINE, MapStyle.FALLBACK), requested)
     }
 
     // Al salir el mapa de pantalla se cancela su alcance: un plazo vencido no toca un mapa destruido.

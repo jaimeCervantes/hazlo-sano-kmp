@@ -4,6 +4,7 @@ import com.hazlosano.domain.feature.movement.model.OfflineMapState
 import com.hazlosano.domain.feature.movement.repository.OfflineMapRepository
 import com.hazlosano.domain.settings.AppSettingsRepository
 import com.hazlosano.domain.settings.LanguagePreference
+import com.hazlosano.domain.settings.MapStylePreference
 import com.hazlosano.domain.settings.ThemePreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -40,6 +41,14 @@ private class FakeAppSettingsRepository(
     override suspend fun setLanguagePreference(preference: LanguagePreference) {
         languagesWritten += preference
         language.value = preference
+    }
+
+    private val mapStyle = MutableStateFlow(MapStylePreference.DEFAULT)
+
+    override fun mapStylePreference(): Flow<MapStylePreference> = mapStyle.asStateFlow()
+
+    override suspend fun setMapStylePreference(preference: MapStylePreference) {
+        mapStyle.value = preference
     }
 }
 
@@ -140,6 +149,33 @@ class SettingsViewModelTest {
 
         viewModel.deleteOfflineMap()
         assertEquals(OfflineMapState.Missing, viewModel.offlineMapState.value)
+    }
+
+    // ─────── features/mapa_sin_senal.feature, slice 5 ───────
+
+    @Test
+    fun `bajar y borrar el relieve llegan a su repositorio y no tocan el de la region`() = runTest {
+        val offlineMap = FakeOfflineMapRepository()
+        val reliefMap = FakeOfflineMapRepository()
+        val viewModel = SettingsViewModel(FakeAppSettingsRepository(), offlineMap, reliefMap)
+
+        viewModel.downloadReliefMap()
+        assertEquals(OfflineMapState.Ready, viewModel.reliefMapState.value)
+        assertEquals(OfflineMapState.Missing, viewModel.offlineMapState.value)
+
+        viewModel.deleteReliefMap()
+        assertEquals(OfflineMapState.Missing, viewModel.reliefMapState.value)
+    }
+
+    @Test
+    fun `sin haber elegido el mapa sale con calles y elegir relieve se guarda`() = runTest {
+        val repository = FakeAppSettingsRepository()
+        val viewModel = SettingsViewModel(repository)
+        assertEquals(MapStylePreference.STREETS, viewModel.mapStylePreference.value)
+
+        viewModel.chooseMapStyle(MapStylePreference.RELIEF)
+
+        assertEquals(MapStylePreference.RELIEF, repository.mapStylePreference().first())
     }
 }
 

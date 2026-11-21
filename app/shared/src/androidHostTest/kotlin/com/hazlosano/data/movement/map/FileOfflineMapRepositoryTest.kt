@@ -27,7 +27,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 
-/** `features/mapa_sin_senal.feature`, slice 3: bajar el mapa de la región y guardarlo. */
+/** `features/mapa_sin_senal.feature`, slices 3 y 5: bajar el mapa de la región, o su relieve, y guardarlo. */
 @RunWith(RobolectricTestRunner::class)
 class FileOfflineMapRepositoryTest {
 
@@ -223,8 +223,88 @@ class FileOfflineMapRepositoryTest {
         assertEquals(OfflineMapState.Ready, repository.finish())
     }
 
+    // ─────── Slice 5: el relieve, en dos archivos ───────
+
+    private val contours = Random(11).nextBytes(CONTOURS_SIZE.toInt())
+    private val reliefFile: File get() = File(folder.root, "maps/relieve.pmtiles")
+    private val contoursFile: File get() = File(folder.root, "maps/curvas.pmtiles")
+    private val asked = mutableListOf<String>()
+
+    private fun reliefRepository(contoursHandler: MockRequestHandler = { respond(contours) }): FileOfflineMapRepository {
+        val engine = MockEngine { request ->
+            val url = request.url.toString()
+            asked += url
+            if (url == CONTOURS_URL) contoursHandler(request) else respond(map)
+        }
+        val files = listOf(MapFile(URL, SIZE, reliefFile), MapFile(CONTOURS_URL, CONTOURS_SIZE, contoursFile))
+        return FileOfflineMapRepository(HttpClient(engine), files, scope, "relieve")
+    }
+
+    @Test
+    fun `el relieve cuenta como guardado solo con los dos archivos`() {
+        reliefFile.parentFile!!.mkdirs()
+        reliefFile.writeBytes(map)
+
+        assertEquals(OfflineMapState.Missing, reliefRepository().state.value)
+
+        contoursFile.writeBytes(contours)
+
+        assertEquals(OfflineMapState.Ready, reliefRepository().state.value)
+    }
+
+    @Test
+    fun `baja los dos y ensena el avance del total`() {
+        val repository = reliefRepository()
+
+        repository.download()
+
+        assertEquals(SIZE + CONTOURS_SIZE, assertIs<OfflineMapState.Downloading>(repository.state.value).totalBytes)
+        assertEquals(OfflineMapState.Ready, repository.finish())
+        assertContentEquals(map, reliefFile.readBytes())
+        assertContentEquals(contours, contoursFile.readBytes())
+    }
+
+    // La señal se corta en el segundo: el primero ya está entero y no se vuelve a bajar.
+    @Test
+    fun `si se corta en el segundo al reintentar solo baja el que falta`() {
+        var online = false
+        val repository = reliefRepository {
+            if (!online) throw java.io.IOException("sin red")
+            respond(contours)
+        }
+
+        repository.download()
+        assertEquals(OfflineMapState.Failed, repository.finish())
+        assertEquals(SIZE, reliefFile.length())
+        assertFalse(contoursFile.exists(), "quedó el de curvas")
+        assertFalse(File(folder.root, "maps/curvas.pmtiles.part").exists(), "quedó el .part")
+
+        asked.clear()
+        online = true
+        repository.download()
+
+        assertEquals(OfflineMapState.Ready, repository.finish())
+        assertEquals(listOf(CONTOURS_URL), asked)
+    }
+
+    @Test
+    fun `borrar el relieve quita los dos archivos`() {
+        reliefFile.parentFile!!.mkdirs()
+        reliefFile.writeBytes(map)
+        contoursFile.writeBytes(contours)
+        val repository = reliefRepository()
+
+        repository.delete()
+
+        assertEquals(OfflineMapState.Missing, repository.state.value)
+        assertFalse(reliefFile.exists())
+        assertFalse(contoursFile.exists())
+    }
+
     private companion object {
         const val URL = "https://example.test/region.pmtiles"
+        const val CONTOURS_URL = "https://example.test/curvas.pmtiles"
+        const val CONTOURS_SIZE: Long = 90_000
 
         /** Varios pedazos del búfer de 64 KB, para que el avance se publique más de una vez. */
         const val SIZE: Long = 300_000

@@ -22,6 +22,22 @@ object MapConstants {
     const val REGION_MAP_BYTES: Long = 14_296_342
 
     /**
+     * El relieve de la misma región, en la *release* `relieve-region-20261121`: la altura del terreno
+     * que publica Mapterhorn (de Copernicus GLO-30, 30 m), recortada con `pmtiles extract`, y las curvas
+     * de nivel cada 20 m calculadas de ella con `tools/map-data/contour_tiles.py`. Como con la región,
+     * URL y tamaño cambian juntos.
+     */
+    const val RELIEF_MAP_URL =
+        "https://github.com/jaimeCervantes/HazloSano-MapStyles/releases/download/relieve-region-20261121/relieve.pmtiles"
+
+    const val RELIEF_MAP_BYTES: Long = 21_797_239
+
+    const val CONTOURS_MAP_URL =
+        "https://github.com/jaimeCervantes/HazloSano-MapStyles/releases/download/relieve-region-20261121/curvas.pmtiles"
+
+    const val CONTOURS_MAP_BYTES: Long = 3_111_608
+
+    /**
      * El estilo de respaldo, para cuando el de internet no carga: sólo un fondo liso, del tono de la
      * tierra en el de calles para que el recorrido, la ruta y el punto propio se lean igual encima.
      * Va escrito aquí y no en un archivo para que nunca dependa de la red ni de leer nada.

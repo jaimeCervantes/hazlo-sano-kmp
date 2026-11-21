@@ -165,10 +165,11 @@ kover {
         }
         // Sólo se sube, redondeando hacia abajo lo medido. 2026-11-15: 57.5 % al empezar a medir (el
         // código Android, sin ninguna prueba, en 0 %); 66.7 % tras cubrir lo de las ramas apiladas;
-        // 69.9 % con las primeras pruebas de Robolectric; 2026-11-20: 70.8 % con el mapa sin señal.
+        // 69.9 % con las primeras pruebas de Robolectric; 2026-11-20: 70.8 % con el mapa sin señal;
+        // 2026-11-21: 71.7 % con el relieve.
         verify {
             rule("Cobertura de líneas de app/shared") {
-                minBound(70)
+                minBound(71)
             }
         }
     }

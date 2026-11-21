@@ -19,4 +19,8 @@ interface AppSettingsRepository {
     fun languagePreference(): Flow<LanguagePreference>
 
     suspend fun setLanguagePreference(preference: LanguagePreference)
+
+    fun mapStylePreference(): Flow<MapStylePreference>
+
+    suspend fun setMapStylePreference(preference: MapStylePreference)
 }

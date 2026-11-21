@@ -136,6 +136,20 @@ class HazloSanoApp {
         await(By.textStartsWith("Guardado."), DOWNLOAD_TIMEOUT_MS)
     }
 
+    /**
+     * Ya en Ajustes y con el mapa de la región guardado, baja el relieve (25 MB) y elige el estilo
+     * «Relieve». Con la región guardada, el único «Descargar (…)» que queda es el del relieve.
+     */
+    fun downloadReliefAndChooseIt() {
+        val download = By.textStartsWith("Descargar (")
+        device.findObject(By.scrollable(true))?.scrollUntil(Direction.DOWN, Until.findObject(download))
+        await(download).click()
+        await(By.textStartsWith("Guardado. Elige"), DOWNLOAD_TIMEOUT_MS)
+        val relief = By.text("Relieve")
+        device.findObject(By.scrollable(true))?.scrollUntil(Direction.DOWN, Until.findObject(relief))
+        await(relief).click()
+    }
+
     /** «Movimiento» también es el nombre de una tarjeta del inicio: la pestaña es la de más abajo. */
     fun bottomTab(label: String): UiObject2 {
         await(By.text(label))

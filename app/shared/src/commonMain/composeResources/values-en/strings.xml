@@ -153,6 +153,13 @@
     <string name="settings_offline_map_delete">Delete</string>
     <string name="settings_offline_map_failed">Couldn\'t download it. Check your signal and try again.</string>
     <string name="settings_offline_map_retry">Try again</string>
+    <string name="settings_relief_description">Terrain: contour lines every 20 m and hill shading, to see where it climbs. Drawn over the region map.</string>
+    <string name="settings_relief_ready">Saved. Choose «Terrain» below to see it.</string>
+    <string name="settings_map_style_title">Map style</string>
+    <string name="settings_map_style_streets">Streets</string>
+    <string name="settings_map_style_streets_description">Streets, trails and names.</string>
+    <string name="settings_map_style_relief">Terrain</string>
+    <string name="settings_map_style_relief_description">The same, with contour lines and hill shading.</string>
 
     <!-- The brand. Not translated: it is a proper name. -->
     <string name="app_name">Hazlo Sano</string>

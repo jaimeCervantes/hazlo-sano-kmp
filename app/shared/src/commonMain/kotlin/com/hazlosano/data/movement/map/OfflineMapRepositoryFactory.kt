@@ -12,6 +12,9 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 expect fun offlineMapRepository(): OfflineMapRepository
 
+/** El relieve, que se dibuja sobre el mapa de la región. Como [offlineMapRepository], sólo en Android. */
+expect fun reliefMapRepository(): OfflineMapRepository
+
 /** Donde no hay mapa: nada que bajar ni que borrar, y los ajustes esconden la sección. */
 object UnavailableOfflineMap : OfflineMapRepository {
     override val state: StateFlow<OfflineMapState> =

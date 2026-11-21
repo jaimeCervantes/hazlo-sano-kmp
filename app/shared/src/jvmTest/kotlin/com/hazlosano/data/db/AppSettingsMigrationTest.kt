@@ -2,6 +2,7 @@ package com.hazlosano.data.db
 
 import com.hazlosano.data.settings.SqlDelightAppSettingsRepository
 import com.hazlosano.domain.settings.LanguagePreference
+import com.hazlosano.domain.settings.MapStylePreference
 import com.hazlosano.domain.settings.ThemePreference
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -81,6 +82,19 @@ class AppSettingsMigrationTest {
 
         repository.setLanguagePreference(LanguagePreference.ENGLISH)
 
+        assertEquals(LanguagePreference.ENGLISH, repository.languagePreference().first())
+    }
+
+    // features/mapa_sin_senal.feature, slice 5: el estilo del mapa, sin migración, en la misma tabla.
+    @Test
+    fun `el estilo del mapa elegido se guarda sin tocar los otros ajustes`() = runTest {
+        val repository = SqlDelightAppSettingsRepository(inMemoryHazloSanoDatabase())
+        assertEquals(MapStylePreference.STREETS, repository.mapStylePreference().first())
+
+        repository.setLanguagePreference(LanguagePreference.ENGLISH)
+        repository.setMapStylePreference(MapStylePreference.RELIEF)
+
+        assertEquals(MapStylePreference.RELIEF, repository.mapStylePreference().first())
         assertEquals(LanguagePreference.ENGLISH, repository.languagePreference().first())
     }
 

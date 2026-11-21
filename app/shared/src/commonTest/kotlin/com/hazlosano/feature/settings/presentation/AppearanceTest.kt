@@ -2,6 +2,7 @@ package com.hazlosano.feature.settings.presentation
 
 import com.hazlosano.domain.settings.AppSettingsRepository
 import com.hazlosano.domain.settings.LanguagePreference
+import com.hazlosano.domain.settings.MapStylePreference
 import com.hazlosano.domain.settings.ThemePreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -20,11 +21,14 @@ import kotlin.test.assertEquals
 private class SlowAppSettingsRepository : AppSettingsRepository {
     val theme = MutableSharedFlow<ThemePreference>(replay = 1)
     val language = MutableSharedFlow<LanguagePreference>(replay = 1)
+    val mapStyle = MutableSharedFlow<MapStylePreference>(replay = 1)
 
     override fun themePreference(): Flow<ThemePreference> = theme
     override suspend fun setThemePreference(preference: ThemePreference) = theme.emit(preference)
     override fun languagePreference(): Flow<LanguagePreference> = language
     override suspend fun setLanguagePreference(preference: LanguagePreference) = language.emit(preference)
+    override fun mapStylePreference(): Flow<MapStylePreference> = mapStyle
+    override suspend fun setMapStylePreference(preference: MapStylePreference) = mapStyle.emit(preference)
 }
 
 /** `features/arranque_rapido.feature`, slice 3: el app no se pinta hasta saber tema e idioma. */
