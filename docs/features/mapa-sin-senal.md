@@ -158,10 +158,67 @@ propio archivo pidiendo sólo los pedazos de la zona a un mapa del mundo en un s
 Antes de empezar:
 - **Decisión del usuario:** abrir la cuenta del almacenamiento. Cuesta unos pocos dólares al mes.
 
-### Slice 5 — elegir el estilo del mapa
+### Slice 5 — elegir el estilo del mapa: calles o relieve
 
-Calles y relieve, con curvas de nivel, desde los mismos datos. Satélite sólo con un proveedor cuya
-licencia lo permita.
+Con el mapa de la región guardado, Ajustes ofrece bajar el relieve de la misma región: sombras del
+terreno y curvas de nivel cada 20 m. Con él guardado, se elige el estilo del mapa, «Calles» o
+«Relieve». Satélite queda fuera por ahora (decisión del usuario, 2026-11-21).
+
+**Lo que había que corregir del plan.** Decía «desde los mismos datos», y no puede ser: el mapa de
+Protomaps no trae alturas. El relieve sale de otra fuente, la altura del terreno. Tampoco hace falta
+subir MapLibre a la 13: la capa de sombras (`hillshade`) con altura codificada «terrarium» ya está en
+la 11.13. Lo que ninguna versión hace es sacar curvas de nivel de la altura (la propuesta para
+MapLibre Native se cerró en mayo de 2026), así que las curvas se calculan antes y se publican ya
+hechas.
+
+**Decisiones.**
+- **De dónde sale la altura:** el mapa de alturas del mundo que publica Mapterhorn como PMTiles (WebP
+  «terrarium», 512 px, hasta el zoom 12), recortado con `pmtiles extract` igual que el de la región.
+  En México viene de Copernicus GLO-30 (30 m), con licencia libre que permite redistribuirlo citando
+  la fuente; el estilo lo cita como «© Mapterhorn · Copernicus GLO-30».
+- **Las curvas, calculadas una vez en la computadora** con `tools/map-data/contour_tiles.py` (sólo
+  numpy y Pillow): suaviza la altura, calcula las curvas de cada pedazo del zoom 12 con cuadrados
+  marchantes, las simplifica y las guarda como teselas vectoriales (capa `contours`, propiedad `ele`
+  en metros). MapLibre las amplía en los zooms de más cerca. Las cerradas de menos de unos 180 m de
+  vuelta se descartan.
+- **Dónde se publica:** release `relieve-region-20261121` de `HazloSano-MapStyles`, con
+  `relieve.pmtiles` (21 797 239 bytes, la altura) y `curvas.pmtiles` (3 111 608 bytes). URL y tamaño
+  de cada uno van juntos en `MapConstants`. Publicarla espera el visto bueno del usuario.
+- **Dos archivos, una sola descarga:** la altura es imagen y las curvas son vectores, y un PMTiles
+  guarda un solo tipo. `FileOfflineMapRepository` baja una lista de archivos; cuenta como guardado con
+  todos, y al reintentar baja sólo los que faltan.
+- **El estilo de relieve es el de la región con capas añadidas** (`assets/map/relief_layers.json`):
+  las sombras y las curvas justo encima del agua y debajo de calles y edificios; las alturas de las
+  curvas debajo de todas las demás etiquetas. Se insertan al pedir el estilo, no en una copia entera,
+  para que regenerar el de la región no deje al relieve con una copia vieja.
+- **Qué curvas según el zoom:** desde el 12 las de cada 100 m; desde el 14 las de cada 20 m y la
+  altura de las de cada 100 m.
+- **Si el de relieve no carga, quedan las calles:** se pide el de la región, y de ahí sigue como
+  siempre (`MapStyle.RELIEF` → `REGION` → `ONLINE` → `FALLBACK`).
+- **El mapa cambia de estilo sin cerrarse** si termina una descarga o se elige otro estilo con el mapa
+  abierto: el primer estilo sale de lo guardado y lo elegido, y si eso cambia se vuelve a empezar.
+- **El estilo elegido se guarda** con los demás ajustes (`map_style`), sin migración.
+
+**Cómo se regenera** (fuera del repositorio, con el CLI `pmtiles` de go-pmtiles):
+```
+pmtiles extract https://download.mapterhorn.com/planet.pmtiles relieve.pmtiles --bbox=<oeste,sur,este,norte>
+python -I tools/map-data/contour_tiles.py relieve.pmtiles curvas.mbtiles
+pmtiles convert curvas.mbtiles curvas.pmtiles
+```
+La misma caja que el mapa de la región: `pmtiles show region.pmtiles` la da en `bounds`.
+
+**Criterios de aceptación.**
+- Con el mapa de la región guardado, Ajustes ofrece el relieve diciendo cuánto pesa (24 MB), enseña
+  el avance, dice cuando está guardado y deja borrarlo; si falla, deja reintentar.
+- Con el relieve guardado, Ajustes deja elegir «Calles» o «Relieve», y la elección se recuerda.
+- Con «Relieve», sin señal, el mapa muestra sombras y curvas debajo de calles, recorrido y ruta.
+- Un corte en cualquiera de los dos archivos no deja nada que el mapa intente abrir.
+- Prueba E2E en el emulador: bajar los dos mapas, elegir «Relieve», cerrar el app, modo avión, abrir
+  el tracker.
+
+**Lo que este slice no resuelve.** El relieve es sólo de la región publicada; el de otras zonas es
+parte del slice 4, que tendrá que recortar también la altura y calcular las curvas de cada zona.
+Elegir el estilo desde el mapa mismo, sin ir a Ajustes, queda para después.
 
 ## Fuera de alcance
 

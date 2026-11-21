@@ -196,7 +196,7 @@ Feature: El mapa sirve donde no hay señal
     And no hay aviso de sin señal
     And MapLibre no se queja del archivo ni de las fuentes
 
-  # ─────── Slices futuros ───────
+  # ─────── Slice 4 — cualquier zona, en cualquier país (futuro) ───────
 
   @slice-4 @future
   Scenario: Descargar el área de una ruta en otro estado
@@ -205,8 +205,82 @@ Feature: El mapa sirve donde no hay señal
     Then se descarga el área de la ruta más 2 km alrededor
     And sin señal el mapa de esa zona se ve con calles
 
-  @slice-5 @future
-  Scenario: Elegir el estilo del mapa
-    Given el mapa de la zona descargado
+  # ─────── Slice 5 — elegir el estilo del mapa: calles o relieve ───────
+
+  Note: el relieve son dos archivos de la release `relieve-region-20261121` de `HazloSano-MapStyles`:
+  `relieve.pmtiles` (21 797 239 bytes), la altura del terreno de Mapterhorn (Copernicus GLO-30, 30 m),
+  de la que MapLibre saca las sombras, y `curvas.pmtiles` (3 111 608 bytes), las curvas de nivel cada
+  20 m ya calculadas. Se dibuja sobre el mapa de la región. Satélite queda fuera por ahora.
+
+  @slice-5
+  Scenario Outline: Qué ofrece Ajustes según lo guardado
+    Given el mapa de la región <región> y el relieve <relieve>
+    Then la sección "Mapa sin señal" muestra <qué>
+
+    Examples:
+      | región    | relieve                    | qué                                                                 |
+      | sin bajar | sin bajar                  | sólo el mapa de la región: el relieve se dibuja sobre él            |
+      | guardado  | sin bajar                  | el relieve con "Descargar (24 MB)", y todavía no el estilo del mapa |
+      | guardado  | bajándose, con 12 de 24 MB | la barra de avance y "Descargando: 12 de 24 MB"                     |
+      | guardado  | guardado                   | "Guardado. Elige «Relieve» abajo para verlo.", "Borrar" y el estilo del mapa: "Calles" y "Relieve" |
+
+  @slice-5
+  Scenario: El estilo elegido se recuerda
+    Given nunca se eligió un estilo
+    Then el mapa sale con "Calles"
     When elijo "Relieve"
-    Then el mapa muestra curvas de nivel, también sin señal
+    Then al volver a abrir el app sigue elegido "Relieve"
+
+  @slice-5
+  Scenario Outline: Qué estilo pide el mapa primero
+    Given el mapa de la región <región>, el relieve <relieve> y elegido "<elegido>"
+    Then el mapa pide primero <estilo>
+
+    Examples:
+      | región    | relieve   | elegido | estilo          | reason                                |
+      | guardado  | guardado  | Relieve | el de relieve   |                                       |
+      | guardado  | guardado  | Calles  | el de la región |                                       |
+      | guardado  | sin bajar | Relieve | el de la región | sin el relieve no hay qué dibujar     |
+      | sin bajar | guardado  | Relieve | el de internet  | el relieve va sobre el de la región   |
+
+  @slice-5
+  Scenario: Si el de relieve no carga, quedan las calles
+    Given el mapa pidió el de relieve
+    When el de relieve no carga, o no carga en 10 s
+    Then pide el de la región, y si tampoco carga sigue como sin él: el de internet y luego el respaldo
+
+  @slice-5
+  Scenario: Un corte en el segundo archivo no deja nada a medias
+    Given el relieve sin bajar
+    When llega entero "relieve.pmtiles" y la señal se corta bajando "curvas.pmtiles"
+    Then el relieve cuenta como no guardado y se puede reintentar
+    And al reintentar sólo se baja "curvas.pmtiles"
+
+  @slice-5
+  Scenario Outline: Qué curvas se ven según el zoom
+    Given el mapa con el estilo de relieve
+    When el zoom es <zoom>
+    Then se ven <curvas>
+
+    Examples:
+      | zoom | curvas                                                      |
+      | 11   | sólo las sombras del terreno                                |
+      | 12   | las de cada 100 m                                           |
+      | 14   | las de cada 20 m, y las de cada 100 m con su altura: "600 m" |
+
+  @slice-5
+  Scenario: El estilo de relieve sólo pide lo que hay en el teléfono
+    Given el estilo de relieve
+    Then apunta a los tres archivos guardados con "pmtiles://file:///…"
+    And conserva todas las capas de la región, en su orden
+    And las sombras y las curvas van encima del agua y debajo de calles y edificios
+    And las alturas de las curvas van debajo de todas las demás etiquetas
+
+  @slice-5 @androidTest
+  Scenario: Con el relieve bajado y elegido, sin señal el mapa lo dibuja
+    # Sólo en el emulador: hace falta MapLibre de verdad para leer la altura y las curvas.
+    Given el app recién instalado y con red
+    When bajo el mapa de la región y el relieve desde Ajustes, y elijo "Relieve"
+    And cierro el app, pongo el modo avión y abro el tracker
+    Then el mapa carga el estilo de relieve con las capas del recorrido montadas encima
+    And MapLibre no se queja de los archivos

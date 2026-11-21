@@ -400,3 +400,116 @@ adb logcat -d -s MovementMap:I
 **Recap.** `OfflineMapTest`, 4 de 4 en verde. El plazo de 10 s funciona en el emulador: recién
 instalado y sin red, el mapa pasa al respaldo con el recorrido y vuelve a las calles con la red. En el teléfono, el mapa de la región se
 baja en segundos y sin red dibuja calles y veredas con el recorrido encima.
+
+## 2026-11-21 — Slice 5: elegir el estilo del mapa, calles o relieve
+
+**Objective.** Con el mapa de la región guardado, bajar el relieve de la misma región (sombras del
+terreno y curvas de nivel cada 20 m) y elegir en Ajustes «Calles» o «Relieve». Satélite queda fuera
+por ahora, como pidió el usuario. Antes, `feat/mapa-sin-senal` se fusionó a `main` por fast-forward
+(`f5a8726`, 54 commits, sin push), y el slice sigue en la misma rama.
+
+**Decisions + rationale.**
+- **El relieve sale de otra fuente**, no «de los mismos datos» como decía el plan: el mapa de
+  Protomaps no trae alturas. La altura es la de Mapterhorn (PMTiles, WebP «terrarium», 512 px, hasta
+  el zoom 12); en México viene de Copernicus GLO-30, con licencia libre que permite redistribuirla
+  citando la fuente. Recortada a la caja de la región: 200 pedazos, 21 797 239 bytes.
+- **MapLibre se queda en la 11.13**: ya trae la capa `hillshade` y lee «terrarium». Ninguna versión
+  saca curvas de la altura (la propuesta para MapLibre Native se cerró en mayo), así que se calculan
+  antes: `tools/map-data/contour_tiles.py`, con sólo numpy y Pillow (el clasificador de permisos no
+  dejó bajar e instalar otras herramientas). Lee el PMTiles de altura, suaviza, saca las curvas de cada
+  pedazo del zoom 12 con cuadrados marchantes, las une y simplifica, y escribe teselas vectoriales
+  (capa `contours`, propiedad `ele`). De 3 a 3617 m, 132 pedazos, 3 111 608 bytes; tarda 2 minutos.
+- **Los circulitos se quedan.** Se probó descartar las curvas cerradas de menos de 10 pixeles de
+  vuelta (unos 180 m): bajó de 3.14 a 3.11 MB. En ese terreno kárstico son hondonadas y lomitas de
+  verdad, no ruido.
+- **Dos archivos, una descarga:** un PMTiles guarda un solo tipo de pedazo, y la altura es imagen y
+  las curvas vectores. `FileOfflineMapRepository` baja ahora una lista de `MapFile`: avance sobre el
+  total, guardado sólo con todos, y al reintentar baja sólo los que faltan. El de la región sigue con
+  un archivo (constructor de antes).
+- **El estilo de relieve = el de la región + `assets/map/relief_layers.json`**, insertado al pedirlo:
+  sombras y curvas justo encima de la última capa de agua; las alturas de las curvas, antes de la
+  primera etiqueta. Desde el zoom 12 las curvas de cada 100 m; desde el 14 las de cada 20 m y las
+  alturas («600 m»).
+- **`MapStyle.RELIEF` cae a `REGION`** si no carga (o no carga en 10 s): quedan las calles.
+  `firstMapStyle(regionReady, reliefReady, preferencia)` decide el primero.
+- **El mapa cambia de estilo sin cerrarse**: el primero sale de lo guardado y lo elegido
+  (`collectAsState`), y si cambia se vuelve a empezar. El bloque que monta las capas al cargar se
+  quedó donde estaba; el mapa guarda «cómo pedirle estilos» cuando MapLibre lo tiene listo.
+- **La preferencia** es `MapStylePreference` en `core` (`STREETS`, `RELIEF`), guardada como
+  `map_style` en la tabla de ajustes, sin migración.
+- **Ajustes:** con la región guardada sale la tarjeta del relieve (la misma de la región,
+  parametrizada); con el relieve guardado, el grupo «Estilo del mapa».
+
+**Files touched.**
+- `core`: `MapStylePreference.kt` (nuevo), `AppSettingsRepository.kt`; prueba `MapStylePreferenceTest`.
+- `app/shared` datos: `SqlDelightAppSettingsRepository.kt`, `AppSettingsRepositoryProvider.kt`,
+  `FileOfflineMapRepository.kt`, `OfflineMapRepositoryFactory*.kt` (común, Android, iOS, JS, JVM),
+  `MapConstants.kt`.
+- `app/shared` mapa: `MapBackgroundState.kt`, `MovementMap.android.kt`, `RegionStyle.kt`,
+  `assets/map/relief_layers.json` (nuevo).
+- `app/shared` Ajustes: `SettingsViewModel.kt`, `SettingsViewModelFactory.kt`, `SettingsScreen.kt`,
+  `strings.xml` (español e inglés).
+- Pruebas: `MapBackgroundStateTest`, `SettingsViewModelTest`, `AppearanceTest`, `SettingsScreenTest`,
+  `AppSettingsMigrationTest`, `FileOfflineMapRepositoryTest`, `ReliefStyleTest` y
+  `OfflineMapRepositoryFactoryTest` (nuevas); E2E: `OfflineMapTest`, `HazloSanoApp.kt`.
+- `app/shared/build.gradle.kts`: `minBound(71)`.
+- `tools/map-data/contour_tiles.py` (nuevo).
+- Docs: `docs/features/mapa-sin-senal.md` (slice 5), `features/mapa_sin_senal.feature`.
+
+**Key commands.**
+```
+pmtiles extract https://download.mapterhorn.com/planet.pmtiles relieve.pmtiles --bbox=<caja de la región> --dry-run
+pmtiles extract https://download.mapterhorn.com/planet.pmtiles relieve.pmtiles --bbox=<caja de la región>
+python -I tools/map-data/contour_tiles.py relieve.pmtiles curvas.mbtiles
+pmtiles convert curvas.mbtiles curvas.pmtiles
+.\gradlew.bat :core:jvmTest --tests "*MapStylePreferenceTest"
+.\gradlew.bat :app:shared:jvmTest --tests "*MapBackgroundStateTest" --tests "*SettingsScreenTest" --tests "*SettingsViewModelTest" --tests "*AppearanceTest" --tests "*AppSettingsMigrationTest"
+.\gradlew.bat :app:shared:testAndroidHostTest --tests "*FileOfflineMapRepositoryTest" --tests "*ReliefStyleTest" --tests "*RegionStyleTest" --tests "*OfflineMapRepositoryFactoryTest"
+.\gradlew.bat :app:androidApp:compileDebugKotlin :app:e2e:compileDebugKotlin
+.\gradlew.bat changeCoverage
+.\gradlew.bat :core:check
+.\gradlew.bat :app:shared:check
+.\gradlew.bat :app:shared:koverLog :core:koverLog
+.\gradlew.bat :app:shared:koverVerify
+.\gradlew.bat :app:androidApp:assembleDebug
+```
+
+**Validation results.**
+- Pruebas nuevas en verde: 3 de `core`, 4 del estado del mapa, 2 del ViewModel, 6 de pantalla, 1 de
+  la base, 4 de la descarga en dos archivos, 7 del estilo de relieve y 3 de la fábrica.
+- `changeCoverage` contra `main`: la primera vez **67.9 %**, en rojo: el bloque que monta las capas,
+  movido de lugar, contaba como cambiado, y faltaban la fábrica y el cableado de Ajustes. Se dejó el
+  bloque donde estaba y se probaron los otros dos: **88.0 %** (168 de 191). Sin cubrir, 22 líneas de
+  `MovementMap.android.kt`, que sólo cubre la E2E, y una de `FileOfflineMapRepository.kt` (la
+  cancelación).
+- `:core:check` y `:app:shared:check` en verde. Cobertura: `core` 97.2 %, `app/shared` 71.7 %, y su
+  `minBound` sube de 70 a 71.
+- **En el teléfono, sin red** (APK de debug, base respaldada antes en
+  `C:\Users\HP\HazloSano-respaldos\2026-11-21-antes-de-relieve\`; los dos archivos copiados a mano
+  con `adb push` y `run-as`, porque aún no están publicados): Ajustes enseña la tarjeta del relieve
+  guardada y el grupo de estilos; con «Relieve», el detalle de una salida pide `RELIEF` y carga con 81
+  capas (77 + 4) en 0.4 s, sin quejas de MapLibre. Se ven las sombras y las curvas de cada 100 m; con
+  zoom 15, las de cada 20 m y las alturas, debajo de calles y recorrido.
+- **La E2E del relieve no ha corrido**: necesita bajar los archivos de la release, que todavía no se
+  publica.
+
+**Deviations.**
+- Satélite fuera, por decisión del usuario.
+- Se editó una prueba con un script de Python en vez de con Edit, contra `CLAUDE.md`; el resto, con
+  Edit.
+
+**Follow-ups.**
+- Publicar la release `relieve-region-20261121` (espera el visto bueno del usuario) y correr
+  `OfflineMapTest` en el emulador.
+- Elegir el estilo desde el mapa mismo, sin ir a Ajustes.
+- Slice 4: recortar también la altura y calcular las curvas de cada zona.
+
+**Recap.** El relieve está hecho y probado en el teléfono sin red: sombras del terreno y curvas cada
+20 m sobre el mapa de la región, elegibles en Ajustes. Falta publicar sus dos archivos para que el app
+los baje solo, y con eso correr la E2E.
+
+**Próximos pasos (opciones).**
+- **Pendiente del usuario:** visto bueno para publicar la release del relieve (25 MB en dos archivos).
+- Probar en el cerro con «Relieve».
+- Slice 4: cualquier zona. Antes, decidir lo del almacenamiento (Cloudflare R2, unos dólares al mes) o
+  regiones ya recortadas en *releases*.
