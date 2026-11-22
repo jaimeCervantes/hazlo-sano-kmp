@@ -3,55 +3,46 @@ package com.hazlosano.data.movement.map
 import android.content.Context
 import com.hazlosano.core.util.map.MapConstants
 import com.hazlosano.data.movement.MovementServiceLocator
-import com.hazlosano.domain.feature.movement.repository.OfflineMapRepository
+import com.hazlosano.domain.feature.movement.repository.OfflineRegionMaps
+import com.hazlosano.domain.feature.movement.repository.RegionCatalogRepository
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.io.File
 
+/** El índice que trae el app, para la primera vez y para cuando nunca hubo señal. */
+internal const val BUNDLED_CATALOG_ASSET = "map/regiones.json"
+
+/** La región que había antes del índice, cuyos archivos sueltos se mueven a su carpeta. */
+internal const val FIRST_REGION_ID = "tezonapa-cosolapa"
+
 private val downloadClient: HttpClient by lazy { HttpClient() }
 
 /** Vive lo que el proceso, para que una descarga siga al salir de ajustes. */
 private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-/**
- * Uno solo por proceso: los ajustes piden la descarga y el mapa mira si ya terminó, y los dos tienen
- * que ver la misma.
- */
-private val regionMap: OfflineMapRepository by lazy {
-    FileOfflineMapRepository(
-        client = downloadClient,
-        url = MapConstants.REGION_MAP_URL,
-        expectedBytes = MapConstants.REGION_MAP_BYTES,
-        file = regionMapFile(MovementServiceLocator.requireContext()),
-        scope = downloadScope,
-    )
-}
-
-/** El relieve: las sombras del terreno y las curvas de nivel, en dos archivos que se bajan juntos. */
-private val reliefMap: OfflineMapRepository by lazy {
+/** Uno solo por proceso: los ajustes lo ponen al día y el mapa lo lee. */
+private val regionCatalog: RegionCatalogRepository by lazy {
     val context = MovementServiceLocator.requireContext()
-    FileOfflineMapRepository(
+    FileRegionCatalogRepository(
         client = downloadClient,
-        files = listOf(
-            MapFile(MapConstants.RELIEF_MAP_URL, MapConstants.RELIEF_MAP_BYTES, reliefMapFile(context)),
-            MapFile(MapConstants.CONTOURS_MAP_URL, MapConstants.CONTOURS_MAP_BYTES, contoursMapFile(context)),
-        ),
-        scope = downloadScope,
-        name = "relieve",
+        url = MapConstants.REGION_CATALOG_URL,
+        cacheFile = File(mapsDirectory(context), "regiones.json"),
+        bundled = { context.assets.open(BUNDLED_CATALOG_ASSET).bufferedReader().use { it.readText() } },
     )
 }
 
-actual fun offlineMapRepository(): OfflineMapRepository = regionMap
+/** Uno solo por proceso: los ajustes piden la descarga y el mapa mira si ya terminó. */
+private val regionMaps: OfflineRegionMaps by lazy {
+    val mapsDir = mapsDirectory(MovementServiceLocator.requireContext())
+    moveLooseMapsInto(mapsDir, FIRST_REGION_ID)
+    FileOfflineRegionMaps(downloadClient, mapsDir, downloadScope)
+}
 
-actual fun reliefMapRepository(): OfflineMapRepository = reliefMap
+actual fun regionCatalogRepository(): RegionCatalogRepository = regionCatalog
 
-/** Dónde queda guardado el mapa de la región. El mapa lo abre desde aquí. */
-fun regionMapFile(context: Context): File = File(context.filesDir, "maps/region.pmtiles")
+actual fun offlineRegionMaps(): OfflineRegionMaps = regionMaps
 
-/** La altura del terreno, de la que MapLibre saca las sombras. */
-fun reliefMapFile(context: Context): File = File(context.filesDir, "maps/relieve.pmtiles")
-
-/** Las curvas de nivel, ya calculadas: MapLibre no las saca de la altura. */
-fun contoursMapFile(context: Context): File = File(context.filesDir, "maps/curvas.pmtiles")
+/** La carpeta de los mapas para usar sin señal: una carpeta por región, y la copia del índice. */
+fun mapsDirectory(context: Context): File = File(context.filesDir, "maps")

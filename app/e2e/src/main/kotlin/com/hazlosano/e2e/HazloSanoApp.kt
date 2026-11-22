@@ -123,31 +123,65 @@ class HazloSanoApp {
     }
 
     /**
-     * Desde una pantalla con el menú ⋮, abre Ajustes y baja el mapa de la región: 14 MB de GitHub, así
-     * que hace falta red y se le da más tiempo que a un toque.
+     * Desde una pantalla con el menú ⋮, abre Ajustes y baja las calles de la región [region] (14 MB de
+     * GitHub la de Tezonapa), así que hace falta red y se le da más tiempo que a un toque.
      */
-    fun downloadRegionMap() {
+    fun downloadRegionMap(region: String = HOME_REGION) {
         await(By.desc("Menú")).click()
         await(By.text("Ajustes")).click()
-        val download = By.textStartsWith("Descargar (")
         await(By.text("Idioma"))
-        device.findObject(By.scrollable(true))?.scrollUntil(Direction.DOWN, Until.findObject(download))
-        await(download).click()
-        await(By.textStartsWith("Guardado."), DOWNLOAD_TIMEOUT_MS)
+        regionButton(region, By.textStartsWith("Descargar (")).click()
+        awaitInRegion(region, By.textStartsWith("Guardado. El mapa"))
     }
 
     /**
-     * Ya en Ajustes y con el mapa de la región guardado, baja el relieve (25 MB) y elige el estilo
-     * «Relieve». Con la región guardada, el único «Descargar (…)» que queda es el del relieve.
+     * Ya en Ajustes y con las calles de [region] guardadas, baja su relieve (25 MB) y elige el estilo
+     * «Relieve». Con las calles guardadas, el único «Descargar (…)» de la tarjeta es el del relieve.
      */
-    fun downloadReliefAndChooseIt() {
-        val download = By.textStartsWith("Descargar (")
-        device.findObject(By.scrollable(true))?.scrollUntil(Direction.DOWN, Until.findObject(download))
-        await(download).click()
-        await(By.textStartsWith("Guardado. Elige"), DOWNLOAD_TIMEOUT_MS)
+    fun downloadReliefAndChooseIt(region: String = HOME_REGION) {
+        regionButton(region, By.textStartsWith("Descargar (")).click()
+        awaitInRegion(region, By.textStartsWith("Guardado. Elige"))
         val relief = By.text("Relieve")
         device.findObject(By.scrollable(true))?.scrollUntil(Direction.DOWN, Until.findObject(relief))
         await(relief).click()
+    }
+
+    /**
+     * Un botón dentro de la tarjeta de [region] en Ajustes: hay una tarjeta por región, cada una con su
+     * «Descargar (…)». Se desliza hasta que el botón se ve entero.
+     */
+    private fun regionButton(region: String, button: BySelector): UiObject2 {
+        val list = device.findObject(By.scrollable(true))
+        list?.scrollUntil(Direction.DOWN, Until.findObject(By.text(region)))
+        repeat(6) {
+            val found = await(By.text(region)).parent?.findObject(button)
+            if (found != null && found.visibleBounds.height() > MIN_VISIBLE_PX) return found
+            list?.scroll(Direction.DOWN, 0.3f)
+        }
+        fail("no apareció $button en la tarjeta de $region. En pantalla: ${textsOnScreen()}")
+    }
+
+    /** Espera a que la tarjeta de [region] diga [what]: una descarga de decenas de megas. */
+    private fun awaitInRegion(region: String, what: BySelector) {
+        val shown = awaitValue(DOWNLOAD_TIMEOUT_MS) { device.findObject(By.text(region))?.parent?.findObject(what) }
+        if (shown == null) fail("la tarjeta de $region no llegó a decir $what. En pantalla: ${textsOnScreen()}")
+    }
+
+    /**
+     * Pone el GPS del emulador en [latitude], [longitude] con un proveedor de prueba. El emulador trae
+     * de fábrica una ubicación en California, fuera de toda región, y el mapa usa la región donde se
+     * está.
+     */
+    fun placeDeviceAt(latitude: Double, longitude: Double) {
+        shell("appops set com.android.shell android:mock_location allow")
+        shell("cmd location providers add-test-provider gps")
+        shell("cmd location providers set-test-provider-enabled gps true")
+        shell("cmd location providers set-test-provider-location gps --location $latitude,$longitude --accuracy 5")
+    }
+
+    /** Quita el proveedor de prueba: el GPS vuelve a lo de fábrica. */
+    fun restoreLocation() {
+        shell("cmd location providers remove-test-provider gps")
     }
 
     /** «Movimiento» también es el nombre de una tarjeta del inicio: la pestaña es la de más abajo. */
@@ -283,6 +317,12 @@ class HazloSanoApp {
         private const val QUIET_TIMEOUT_MS = 240_000L
         private const val NETWORK_TIMEOUT_MS = 30_000L
         private const val DOWNLOAD_TIMEOUT_MS = 180_000L
+
+        /** La región de antes del índice, la primera de Ajustes. */
+        const val HOME_REGION = "Tezonapa y Cosolapa"
+
+        /** Menos de esto a la vista es un botón que asoma: tocarlo puede caer fuera. */
+        private const val MIN_VISIBLE_PX = 40
 
         /** Una vez por corrida: todas las pruebas comparten el mismo proceso de instrumentación. */
         private var deviceIsQuiet = false

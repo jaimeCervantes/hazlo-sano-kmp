@@ -12,30 +12,13 @@ object MapConstants {
         "https://raw.githubusercontent.com/jaimeCervantes/HazloSano-MapStyles/refs/heads/main/sat_style.json"
 
     /**
-     * El mapa de la región para usar sin señal: un PMTiles recortado del mapa de OpenStreetMap que
-     * publica Protomaps, puesto como *release* de `HazloSano-MapStyles`. Al publicar otro, cambian los
-     * dos valores juntos; el tamaño es lo que comprueba que llegó entero.
+     * El índice de las regiones que se pueden bajar para usar sin señal: de cada una, sus calles (un
+     * PMTiles recortado del mapa de Protomaps) y su relieve (altura de Mapterhorn y curvas de nivel),
+     * puestos como *releases* de `HazloSano-MapStyles`. Sumar una región es publicarla y añadirla
+     * aquí, sin otra versión del app. Cómo se arma, en `docs/features/mapa-sin-senal.md`, slice 4.
      */
-    const val REGION_MAP_URL =
-        "https://github.com/jaimeCervantes/HazloSano-MapStyles/releases/download/mapa-region-20261117/region.pmtiles"
-
-    const val REGION_MAP_BYTES: Long = 14_296_342
-
-    /**
-     * El relieve de la misma región, en la *release* `relieve-region-20261121`: la altura del terreno
-     * que publica Mapterhorn (de Copernicus GLO-30, 30 m), recortada con `pmtiles extract`, y las curvas
-     * de nivel cada 20 m calculadas de ella con `tools/map-data/contour_tiles.py`. Como con la región,
-     * URL y tamaño cambian juntos.
-     */
-    const val RELIEF_MAP_URL =
-        "https://github.com/jaimeCervantes/HazloSano-MapStyles/releases/download/relieve-region-20261121/relieve.pmtiles"
-
-    const val RELIEF_MAP_BYTES: Long = 21_797_239
-
-    const val CONTOURS_MAP_URL =
-        "https://github.com/jaimeCervantes/HazloSano-MapStyles/releases/download/relieve-region-20261121/curvas.pmtiles"
-
-    const val CONTOURS_MAP_BYTES: Long = 3_111_608
+    const val REGION_CATALOG_URL =
+        "https://raw.githubusercontent.com/jaimeCervantes/HazloSano-MapStyles/refs/heads/main/regiones.json"
 
     /**
      * El estilo de respaldo, para cuando el de internet no carga: sólo un fondo liso, del tono de la

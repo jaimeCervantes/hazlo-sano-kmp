@@ -150,14 +150,14 @@
     <string name="settings_language_english">Inglés</string>
     <string name="settings_language_needs_restart">En este dispositivo el idioma se toma del sistema, así que este ajuste no cambia lo que ves.</string>
     <string name="settings_offline_map_title">Mapa sin señal</string>
-    <string name="settings_offline_map_description">Las calles y veredas de la región, guardadas en el teléfono. Con ellas el mapa se ve aunque no haya señal.</string>
+    <string name="settings_offline_map_description">Baja las calles y veredas de una región y se quedan en el teléfono: con ellas el mapa se ve aunque no haya señal. El mapa usa la región donde estés.</string>
     <string name="settings_offline_map_download">Descargar (%1$d MB)</string>
     <string name="settings_offline_map_downloading">Descargando: %1$d de %2$d MB</string>
     <string name="settings_offline_map_ready">Guardado. El mapa lo usa con o sin señal.</string>
     <string name="settings_offline_map_delete">Borrar</string>
     <string name="settings_offline_map_failed">No se pudo descargar. Revisa la señal e inténtalo otra vez.</string>
     <string name="settings_offline_map_retry">Reintentar</string>
-    <string name="settings_relief_description">Relieve: curvas de nivel cada 20 m y sombras del terreno, para ver dónde sube. Se dibuja sobre el mapa de la región.</string>
+    <string name="settings_relief_description">Relieve: curvas de nivel cada 20 m y sombras del terreno, para ver dónde sube.</string>
     <string name="settings_relief_ready">Guardado. Elige «Relieve» abajo para verlo.</string>
     <string name="settings_map_style_title">Estilo del mapa</string>
     <string name="settings_map_style_streets">Calles</string>

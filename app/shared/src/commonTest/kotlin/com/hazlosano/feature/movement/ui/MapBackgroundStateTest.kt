@@ -1,6 +1,5 @@
 package com.hazlosano.feature.movement.ui
 
-import com.hazlosano.domain.settings.MapStylePreference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -292,28 +291,6 @@ class MapBackgroundStateTest {
     }
 
     // ─────── Slice 5: el relieve, sobre el mapa de la región ───────
-
-    @Test
-    fun `que estilo se pide primero segun lo guardado y lo elegido`() {
-        val cases = listOf(
-            Triple(Pair(true, true), MapStylePreference.RELIEF, MapStyle.RELIEF),
-            Triple(Pair(true, true), MapStylePreference.STREETS, MapStyle.REGION),
-            // Sin el relieve no hay qué dibujar encima.
-            Triple(Pair(true, false), MapStylePreference.RELIEF, MapStyle.REGION),
-            // El relieve va sobre el mapa de la región: sin él, como siempre.
-            Triple(Pair(false, true), MapStylePreference.RELIEF, MapStyle.ONLINE),
-            Triple(Pair(false, false), MapStylePreference.STREETS, MapStyle.ONLINE),
-        )
-
-        for ((saved, preference, expected) in cases) {
-            val (region, relief) = saved
-            assertEquals(
-                expected,
-                firstMapStyle(regionReady = region, reliefReady = relief, preference = preference),
-                "región guardada=$region, relieve guardado=$relief, elegido $preference",
-            )
-        }
-    }
 
     private fun startWithRelief(): MapBackgroundState {
         requested.clear()

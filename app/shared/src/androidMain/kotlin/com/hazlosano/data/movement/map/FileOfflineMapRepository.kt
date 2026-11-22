@@ -30,8 +30,8 @@ data class MapFile(val url: String, val bytes: Long, val file: File) {
 }
 
 /**
- * Baja enteros los [files] de un mapa y los guarda: uno el de la región, dos el relieve (sombras y
- * curvas). Cuenta como guardado sólo cuando están todos.
+ * Baja enteros los [files] de un mapa y los guarda: uno las calles de una región, dos su relieve
+ * (sombras y curvas). Cuenta como guardado sólo cuando están todos.
  *
  * **Nunca deja un archivo a medias donde el mapa lo buscaría.** Cada uno se baja a un `.part` al lado
  * y sólo se renombra cuando pesa exactamente lo publicado; si la señal se corta, el `.part` se borra.
@@ -49,10 +49,6 @@ class FileOfflineMapRepository(
     private val scope: CoroutineScope,
     private val name: String,
 ) : OfflineMapRepository {
-
-    /** El mapa de la región: un solo archivo. */
-    constructor(client: HttpClient, url: String, expectedBytes: Long, file: File, scope: CoroutineScope) :
-        this(client, listOf(MapFile(url, expectedBytes, file)), scope, "mapa de la región")
 
     private val totalBytes = files.sumOf { it.bytes }
 

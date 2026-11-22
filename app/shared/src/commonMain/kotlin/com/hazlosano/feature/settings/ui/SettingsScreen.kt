@@ -13,16 +13,15 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -33,11 +32,11 @@ import com.hazlosano.core.ui.components.atomic.SectionHeader
 import com.hazlosano.core.ui.platformAppliesLanguage
 import com.hazlosano.core.ui.theme.HazloShapes
 import com.hazlosano.core.ui.theme.HazloSpaces
-import com.hazlosano.core.util.map.MapConstants
 import com.hazlosano.domain.feature.movement.model.OfflineMapState
 import com.hazlosano.domain.settings.LanguagePreference
 import com.hazlosano.domain.settings.MapStylePreference
 import com.hazlosano.domain.settings.ThemePreference
+import com.hazlosano.feature.settings.presentation.RegionDownloads
 import com.hazlosano.feature.settings.presentation.SettingsViewModel
 import com.hazlosano.feature.settings.presentation.rememberSettingsViewModel
 import hazlosano.app.shared.generated.resources.Res
@@ -48,21 +47,11 @@ import hazlosano.app.shared.generated.resources.settings_language_spanish
 import hazlosano.app.shared.generated.resources.settings_language_system
 import hazlosano.app.shared.generated.resources.settings_language_system_description
 import hazlosano.app.shared.generated.resources.settings_language_title
-import hazlosano.app.shared.generated.resources.settings_offline_map_delete
-import hazlosano.app.shared.generated.resources.settings_offline_map_description
-import hazlosano.app.shared.generated.resources.settings_offline_map_download
-import hazlosano.app.shared.generated.resources.settings_offline_map_downloading
-import hazlosano.app.shared.generated.resources.settings_offline_map_failed
-import hazlosano.app.shared.generated.resources.settings_offline_map_ready
-import hazlosano.app.shared.generated.resources.settings_offline_map_retry
-import hazlosano.app.shared.generated.resources.settings_offline_map_title
 import hazlosano.app.shared.generated.resources.settings_map_style_relief
 import hazlosano.app.shared.generated.resources.settings_map_style_relief_description
 import hazlosano.app.shared.generated.resources.settings_map_style_streets
 import hazlosano.app.shared.generated.resources.settings_map_style_streets_description
 import hazlosano.app.shared.generated.resources.settings_map_style_title
-import hazlosano.app.shared.generated.resources.settings_relief_description
-import hazlosano.app.shared.generated.resources.settings_relief_ready
 import hazlosano.app.shared.generated.resources.settings_theme_dark
 import hazlosano.app.shared.generated.resources.settings_theme_light
 import hazlosano.app.shared.generated.resources.settings_theme_system
@@ -77,15 +66,17 @@ object SettingsTags {
     const val THEME_GROUP: String = "settings_theme_group"
     const val LANGUAGE_GROUP: String = "settings_language_group"
     const val LANGUAGE_NOTICE: String = "settings_language_notice"
-    const val OFFLINE_MAP: String = "settings_offline_map"
-    const val OFFLINE_MAP_DOWNLOAD: String = "settings_offline_map_download"
-    const val OFFLINE_MAP_PROGRESS: String = "settings_offline_map_progress"
-    const val OFFLINE_MAP_DELETE: String = "settings_offline_map_delete"
-    const val RELIEF_MAP: String = "settings_relief_map"
-    const val RELIEF_MAP_DOWNLOAD: String = "settings_relief_map_download"
-    const val RELIEF_MAP_PROGRESS: String = "settings_relief_map_progress"
-    const val RELIEF_MAP_DELETE: String = "settings_relief_map_delete"
     const val MAP_STYLE_GROUP: String = "settings_map_style_group"
+
+    /** La tarjeta de una región en «Mapa sin señal». */
+    fun region(regionId: String): String = "settings_region_$regionId"
+
+    /** Los controles de una descarga de la región: `streets` (sus calles) o `relief` (su relieve). */
+    fun download(regionId: String, pack: String): String = "settings_region_${regionId}_${pack}_download"
+
+    fun progress(regionId: String, pack: String): String = "settings_region_${regionId}_${pack}_progress"
+
+    fun delete(regionId: String, pack: String): String = "settings_region_${regionId}_${pack}_delete"
 
     fun themeOption(preference: ThemePreference): String = "settings_theme_${preference.name}"
 
@@ -104,9 +95,10 @@ fun SettingsScreen(
 ) {
     val theme by viewModel.themePreference.collectAsState()
     val language by viewModel.languagePreference.collectAsState()
-    val offlineMap by viewModel.offlineMapState.collectAsState()
-    val reliefMap by viewModel.reliefMapState.collectAsState()
+    val regions by viewModel.regions.collectAsState()
     val mapStyle by viewModel.mapStylePreference.collectAsState()
+    // Al abrir Ajustes se pone al día el índice de regiones: es donde se ven.
+    LaunchedEffect(viewModel) { viewModel.refreshRegions() }
 
     SettingsContent(
         theme = theme,
@@ -115,12 +107,15 @@ fun SettingsScreen(
         onChooseLanguage = viewModel::chooseLanguage,
         onBack = onBack,
         modifier = modifier,
-        offlineMap = offlineMap,
-        onDownloadOfflineMap = viewModel::downloadOfflineMap,
-        onDeleteOfflineMap = viewModel::deleteOfflineMap,
-        reliefMap = reliefMap,
-        onDownloadReliefMap = viewModel::downloadReliefMap,
-        onDeleteReliefMap = viewModel::deleteReliefMap,
+        regions = regions,
+        regionActions = remember(viewModel) {
+            RegionActions(
+                downloadStreets = viewModel::downloadStreets,
+                deleteStreets = viewModel::deleteStreets,
+                downloadRelief = viewModel::downloadRelief,
+                deleteRelief = viewModel::deleteRelief,
+            )
+        },
         mapStyle = mapStyle,
         onChooseMapStyle = viewModel::chooseMapStyle,
     )
@@ -140,15 +135,9 @@ fun SettingsContent(
      * poder componer en un test los dos casos, incluido el que la JVM del test nunca produce.
      */
     languageApplies: Boolean = platformAppliesLanguage,
-    /** El mapa para usar sin señal. Donde no hay mapa ([OfflineMapState.Unavailable]) no se enseña. */
-    offlineMap: OfflineMapState = OfflineMapState.Unavailable,
-    onDownloadOfflineMap: () -> Unit = {},
-    onDeleteOfflineMap: () -> Unit = {},
-    /** El relieve. Se dibuja sobre el mapa de la región, así que sólo se ofrece con ése guardado. */
-    reliefMap: OfflineMapState = OfflineMapState.Unavailable,
-    onDownloadReliefMap: () -> Unit = {},
-    onDeleteReliefMap: () -> Unit = {},
-    /** Se elige con el relieve guardado: antes, las calles son lo único que hay. */
+    /** Las regiones que se pueden bajar para usar sin señal. Donde no hay mapa, ninguna: no se enseña. */
+    regions: List<RegionDownloads> = emptyList(),
+    regionActions: RegionActions = RegionActions(),
     mapStyle: MapStylePreference = MapStylePreference.DEFAULT,
     onChooseMapStyle: (MapStylePreference) -> Unit = {},
 ) {
@@ -210,34 +199,10 @@ fun SettingsContent(
                 }
             }
 
-            if (offlineMap != OfflineMapState.Unavailable) {
-                item {
-                    SectionHeader(
-                        title = stringResource(Res.string.settings_offline_map_title),
-                        modifier = Modifier.padding(horizontal = HazloSpaces.gutter),
-                    )
-                }
-                item {
-                    MapDownloadCard(
-                        download = REGION_DOWNLOAD,
-                        state = offlineMap,
-                        onDownload = onDownloadOfflineMap,
-                        onDelete = onDeleteOfflineMap,
-                    )
-                }
-                if (offlineMap == OfflineMapState.Ready && reliefMap != OfflineMapState.Unavailable) {
-                    item {
-                        MapDownloadCard(
-                            download = RELIEF_DOWNLOAD,
-                            state = reliefMap,
-                            onDownload = onDownloadReliefMap,
-                            onDelete = onDeleteReliefMap,
-                        )
-                    }
-                }
-            }
+            offlineMapsSection(regions, regionActions)
 
-            if (offlineMap == OfflineMapState.Ready && reliefMap == OfflineMapState.Ready) {
+            // El relieve se elige donde haya alguno bajado: antes, las calles son lo único que hay.
+            if (regions.any { it.streets == OfflineMapState.Ready && it.relief == OfflineMapState.Ready }) {
                 settingSection(
                     titleRes = Res.string.settings_map_style_title,
                     groupTag = SettingsTags.MAP_STYLE_GROUP,
@@ -256,124 +221,6 @@ fun SettingsContent(
         }
     }
 }
-
-/** Lo que cambia entre bajar un mapa y otro: qué se dice de él, cuánto pesa y cómo se le busca en las pruebas. */
-private class MapDownload(
-    val description: StringResource,
-    val ready: StringResource,
-    val bytes: Long,
-    val cardTag: String,
-    val downloadTag: String,
-    val progressTag: String,
-    val deleteTag: String,
-)
-
-private val REGION_DOWNLOAD = MapDownload(
-    description = Res.string.settings_offline_map_description,
-    ready = Res.string.settings_offline_map_ready,
-    bytes = MapConstants.REGION_MAP_BYTES,
-    cardTag = SettingsTags.OFFLINE_MAP,
-    downloadTag = SettingsTags.OFFLINE_MAP_DOWNLOAD,
-    progressTag = SettingsTags.OFFLINE_MAP_PROGRESS,
-    deleteTag = SettingsTags.OFFLINE_MAP_DELETE,
-)
-
-private val RELIEF_DOWNLOAD = MapDownload(
-    description = Res.string.settings_relief_description,
-    ready = Res.string.settings_relief_ready,
-    bytes = MapConstants.RELIEF_MAP_BYTES + MapConstants.CONTOURS_MAP_BYTES,
-    cardTag = SettingsTags.RELIEF_MAP,
-    downloadTag = SettingsTags.RELIEF_MAP_DOWNLOAD,
-    progressTag = SettingsTags.RELIEF_MAP_PROGRESS,
-    deleteTag = SettingsTags.RELIEF_MAP_DELETE,
-)
-
-/** Bajar, ver cómo va y borrar un mapa para usar sin señal: el de la región o su relieve. */
-@Composable
-private fun MapDownloadCard(
-    download: MapDownload,
-    state: OfflineMapState,
-    onDownload: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(HazloShapes.card),
-        color = MaterialTheme.colorScheme.surface,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = HazloSpaces.gutter)
-            .testTag(download.cardTag),
-    ) {
-        Column(
-            modifier = Modifier.padding(HazloSpaces.md),
-            verticalArrangement = Arrangement.spacedBy(HazloSpaces.sm),
-        ) {
-            Text(
-                text = stringResource(download.description),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            when (state) {
-                OfflineMapState.Missing -> Button(
-                    onClick = onDownload,
-                    modifier = Modifier.testTag(download.downloadTag),
-                ) {
-                    Text(stringResource(Res.string.settings_offline_map_download, download.bytes.megabytes()))
-                }
-
-                is OfflineMapState.Downloading -> {
-                    LinearProgressIndicator(
-                        progress = { state.percent / 100f },
-                        modifier = Modifier.fillMaxWidth().testTag(download.progressTag),
-                    )
-                    Text(
-                        text = stringResource(
-                            Res.string.settings_offline_map_downloading,
-                            state.downloadedBytes.megabytes(),
-                            state.totalBytes.megabytes(),
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                OfflineMapState.Ready -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(download.ready),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(
-                        onClick = onDelete,
-                        modifier = Modifier.testTag(download.deleteTag),
-                    ) {
-                        Text(stringResource(Res.string.settings_offline_map_delete))
-                    }
-                }
-
-                OfflineMapState.Failed -> {
-                    Text(
-                        text = stringResource(Res.string.settings_offline_map_failed),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    Button(
-                        onClick = onDownload,
-                        modifier = Modifier.testTag(download.downloadTag),
-                    ) {
-                        Text(stringResource(Res.string.settings_offline_map_retry))
-                    }
-                }
-
-                OfflineMapState.Unavailable -> Unit
-            }
-        }
-    }
-}
-
-/** Megas enteros, hacia abajo: «14 MB» y no «14.3 MB», que es lo que se lee en un botón. */
-private fun Long.megabytes(): Int = (this / 1_000_000).toInt()
 
 /**
  * Un bloque de ajuste: su encabezado y su grupo de opciones excluyentes.

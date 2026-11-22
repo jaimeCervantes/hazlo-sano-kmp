@@ -10,19 +10,16 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
 import kotlin.test.assertEquals
-import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 
 /**
- * `features/mapa_sin_senal.feature`, slices 3 y 5: los mapas para usar sin señal de Android, uno por
- * proceso, y dónde se guardan. Los ajustes piden la descarga y el mapa mira si terminó: tienen que
- * ver el mismo.
+ * `features/mapa_sin_senal.feature`, slice 4: el índice y las descargas de Android, uno por proceso.
+ * Los ajustes piden la descarga y el mapa mira si terminó: tienen que ver la misma.
  */
 @RunWith(RobolectricTestRunner::class)
 class OfflineMapRepositoryFactoryTest {
 
     private val app: Application = ApplicationProvider.getApplicationContext()
-    private val maps: File get() = File(app.filesDir, "maps")
 
     @Before
     fun setUp() {
@@ -30,21 +27,24 @@ class OfflineMapRepositoryFactoryTest {
     }
 
     @Test
-    fun `el de la region y el relieve son uno por proceso y distintos entre si`() {
-        assertSame(offlineMapRepository(), offlineMapRepository())
-        assertSame(reliefMapRepository(), reliefMapRepository())
-        assertNotSame(offlineMapRepository(), reliefMapRepository())
+    fun `el indice y las descargas son uno por proceso`() {
+        assertSame(regionCatalogRepository(), regionCatalogRepository())
+        assertSame(offlineRegionMaps(), offlineRegionMaps())
     }
 
     @Test
-    fun `los tres archivos quedan juntos en la carpeta de mapas del app`() {
-        assertEquals(File(maps, "region.pmtiles"), regionMapFile(app))
-        assertEquals(File(maps, "relieve.pmtiles"), reliefMapFile(app))
-        assertEquals(File(maps, "curvas.pmtiles"), contoursMapFile(app))
+    fun `recien instalado el indice es el que trae el app y nada esta bajado`() {
+        val regions = regionCatalogRepository().regions.value
+
+        assertEquals(listOf("tezonapa-cosolapa", "orizaba-perote-xalapa"), regions.map { it.id })
+        regions.forEach { region ->
+            assertEquals(OfflineMapState.Missing, offlineRegionMaps().streets(region).state.value)
+            assertSame(offlineRegionMaps().streets(region), offlineRegionMaps().streets(region))
+        }
     }
 
     @Test
-    fun `recien instalado no hay relieve`() {
-        assertEquals(OfflineMapState.Missing, reliefMapRepository().state.value)
+    fun `los mapas van en su carpeta dentro de los archivos del app`() {
+        assertEquals(File(app.filesDir, "maps"), mapsDirectory(app))
     }
 }

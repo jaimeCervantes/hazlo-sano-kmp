@@ -23,14 +23,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.hazlosano.core.network.InternetBackEffect
 import com.hazlosano.core.ui.theme.MapTheme
 import com.hazlosano.core.util.map.MapConstants
-import com.hazlosano.data.movement.map.contoursMapFile
-import com.hazlosano.data.movement.map.offlineMapRepository
-import com.hazlosano.data.movement.map.regionMapFile
-import com.hazlosano.data.movement.map.reliefMapFile
-import com.hazlosano.data.movement.map.reliefMapRepository
+import com.hazlosano.data.movement.map.CONTOURS_FILE
+import com.hazlosano.data.movement.map.RELIEF_FILE
+import com.hazlosano.data.movement.map.STREETS_FILE
+import com.hazlosano.data.movement.map.mapsDirectory
+import com.hazlosano.data.movement.map.offlineRegionMaps
+import com.hazlosano.data.movement.map.regionCatalogRepository
+import com.hazlosano.data.movement.map.regionDirectory
 import com.hazlosano.data.settings.appSettingsRepository
 import com.hazlosano.domain.feature.movement.model.GeoBounds
-import com.hazlosano.domain.feature.movement.model.OfflineMapState
 import com.hazlosano.domain.feature.movement.model.UserLocation
 import com.hazlosano.domain.feature.movement.model.boundingBox
 import com.hazlosano.feature.movement.tracker.ui.map.MapBitmaps
@@ -48,6 +49,7 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
+import java.io.File
 import kotlin.math.roundToInt
 
 private const val TAG = "MovementMap"
@@ -93,20 +95,28 @@ actual fun MovementMap(
     // Con el fondo de respaldo en pantalla, al volver internet se reintenta el de calles.
     InternetBackEffect(onInternet = background::onInternetBack)
 
-    // Qué estilo pedir primero: lo guardado en el teléfono y lo elegido en ajustes. Mientras la base
-    // no contesta qué estilo se eligió no se pide ninguno; si algo cambia con el mapa abierto (termina
-    // una descarga, se elige otro estilo), se vuelve a empezar con el que toca.
-    val regionMap by remember { offlineMapRepository() }.state.collectAsState()
-    val reliefMap by remember { reliefMapRepository() }.state.collectAsState()
+    // Con qué región y qué estilo empezar: las regiones bajadas, el punto que se mira y lo elegido en
+    // ajustes. Mientras no se sabe qué está bajado ni qué estilo se eligió no se pide ninguno; si algo
+    // cambia con el mapa abierto (termina una descarga, se elige otro estilo, se entra a otra región),
+    // se vuelve a empezar con lo que toca.
+    val savedRegions by remember { offlineRegionMaps().savedRegions(regionCatalogRepository().regions) }
+        .collectAsState(initial = null)
     val stylePreference by remember { appSettingsRepository().mapStylePreference() }.collectAsState(initial = null)
-    val firstStyle = stylePreference?.let { preference ->
-        firstMapStyle(regionMap == OfflineMapState.Ready, reliefMap == OfflineMapState.Ready, preference)
+    val focus = mapFocus(path, fitPathInView, userLocation)
+    val choice = savedRegions?.let { saved ->
+        stylePreference?.let { preference -> chooseMap(saved, focus?.first, focus?.second, preference) }
     }
     // Cómo pedirle estilos a este mapa, cuando MapLibre ya lo tiene listo.
-    var startStyles by remember { mutableStateOf<((MapStyle) -> Unit)?>(null) }
-    LaunchedEffect(startStyles, firstStyle) {
+    var startStyles by remember(mapView) { mutableStateOf<((MapChoice) -> Unit)?>(null) }
+    // Se vuelve a empezar sólo si cambia la elección: lo demás que puede volver a lanzar el efecto
+    // (otra vista sobre el mismo mapa) no cambia qué se ve, y empezar de nuevo recargaría el mapa.
+    var startedWith by remember(mapView) { mutableStateOf<MapChoice?>(null) }
+    LaunchedEffect(startStyles, choice) {
         val start = startStyles ?: return@LaunchedEffect
-        firstStyle?.let(start)
+        val chosen = choice ?: return@LaunchedEffect
+        if (chosen == startedWith) return@LaunchedEffect
+        startedWith = chosen
+        start(chosen)
     }
 
     Box(modifier = modifier) {
@@ -117,6 +127,7 @@ actual fun MovementMap(
                     Log.e(TAG, "map failed to load: $error")
                     background.onLoadFailed()
                 }
+                Log.d(TAG, "se crea la vista del mapa")
                 view.getMapAsync { map ->
                     // Las capas se montan igual sobre cualquier estilo: el de la región, el de internet
                     // o el de respaldo que se pide si ninguno carga. Ver MapBackgroundState.
@@ -146,10 +157,11 @@ actual fun MovementMap(
                         )
                     }
                     // El alcance de la composición corre en el hilo principal, el de MapLibre.
-                    startStyles = { first ->
-                        background.start(first, scope::scheduleTimeout) { requested ->
-                            Log.i(TAG, "se pide el estilo $requested")
-                            map.setStyle(requested.toStyleBuilder(context), showLoadedStyle)
+                    startStyles = { chosen ->
+                        val region = chosen.regionId?.let { regionDirectory(mapsDirectory(context), it) }
+                        background.start(chosen.first, scope::scheduleTimeout) { requested ->
+                            Log.i(TAG, "se pide el estilo $requested${chosen.regionId?.let { " de $it" }.orEmpty()}")
+                            map.setStyle(requested.toStyleBuilder(context, region), showLoadedStyle)
                         }
                     }
                 }
@@ -186,16 +198,22 @@ actual fun MovementMap(
     }
 }
 
-private fun MapStyle.toStyleBuilder(context: Context): Style.Builder = when (this) {
+/**
+ * El estilo listo para MapLibre. Los de la región y de relieve abren los archivos de [region], la
+ * carpeta de la región elegida; sin ella no se piden ([chooseMap] sólo los elige con una región).
+ */
+private fun MapStyle.toStyleBuilder(context: Context, region: File?): Style.Builder = when (this) {
     MapStyle.RELIEF -> Style.Builder().fromJson(
         reliefStyleJson(
             context.assets,
-            regionPath = regionMapFile(context).absolutePath,
-            reliefPath = reliefMapFile(context).absolutePath,
-            contoursPath = contoursMapFile(context).absolutePath,
+            regionPath = File(checkNotNull(region), STREETS_FILE).absolutePath,
+            reliefPath = File(region, RELIEF_FILE).absolutePath,
+            contoursPath = File(region, CONTOURS_FILE).absolutePath,
         ),
     )
-    MapStyle.REGION -> Style.Builder().fromJson(regionStyleJson(context.assets, regionMapFile(context).absolutePath))
+    MapStyle.REGION -> Style.Builder().fromJson(
+        regionStyleJson(context.assets, File(checkNotNull(region), STREETS_FILE).absolutePath),
+    )
     MapStyle.ONLINE -> Style.Builder().fromUri(MapConstants.OSM_STYLE_URL)
     MapStyle.FALLBACK -> Style.Builder().fromJson(MapConstants.FALLBACK_STYLE_JSON)
 }

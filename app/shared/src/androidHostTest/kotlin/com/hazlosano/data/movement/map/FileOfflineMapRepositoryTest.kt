@@ -50,7 +50,7 @@ class FileOfflineMapRepositoryTest {
             requests++
             handler(request)
         }
-        return FileOfflineMapRepository(HttpClient(engine), URL, SIZE, file, scope)
+        return FileOfflineMapRepository(HttpClient(engine), listOf(MapFile(URL, SIZE, file)), scope, "mapa de la región")
     }
 
     private fun FileOfflineMapRepository.finish(): OfflineMapState = runBlocking {

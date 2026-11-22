@@ -2,18 +2,31 @@ package com.hazlosano.feature.settings.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.hazlosano.data.movement.map.UnavailableOfflineMap
+import com.hazlosano.data.movement.map.NoRegionCatalog
+import com.hazlosano.data.movement.map.UnavailableRegionMaps
+import com.hazlosano.domain.feature.movement.model.MapRegion
 import com.hazlosano.domain.feature.movement.model.OfflineMapState
-import com.hazlosano.domain.feature.movement.repository.OfflineMapRepository
+import com.hazlosano.domain.feature.movement.repository.OfflineRegionMaps
+import com.hazlosano.domain.feature.movement.repository.RegionCatalogRepository
 import com.hazlosano.domain.settings.AppSettingsRepository
 import com.hazlosano.domain.settings.LanguagePreference
 import com.hazlosano.domain.settings.MapStylePreference
 import com.hazlosano.domain.settings.ThemePreference
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+/** Una región del índice y en qué van sus dos descargas: sus calles y su relieve. */
+data class RegionDownloads(
+    val region: MapRegion,
+    val streets: OfflineMapState,
+    val relief: OfflineMapState,
+)
 
 /**
  * Los ajustes de la persona.
@@ -24,30 +37,54 @@ import kotlinx.coroutines.launch
  */
 class SettingsViewModel(
     private val repository: AppSettingsRepository,
-    private val offlineMap: OfflineMapRepository = UnavailableOfflineMap,
-    private val reliefMap: OfflineMapRepository = UnavailableOfflineMap,
+    private val catalog: RegionCatalogRepository = NoRegionCatalog,
+    private val regionMaps: OfflineRegionMaps = UnavailableRegionMaps,
 ) : ViewModel() {
 
-    /** El mapa para usar sin señal. Su descarga no depende de esta pantalla: sigue si se sale. */
-    val offlineMapState: StateFlow<OfflineMapState> = offlineMap.state
+    /**
+     * Las regiones que se pueden bajar para usar sin señal, cada una con sus dos descargas. Una
+     * descarga no depende de esta pantalla: sigue si se sale.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val regions: StateFlow<List<RegionDownloads>> = catalog.regions
+        .flatMapLatest { list ->
+            if (list.isEmpty()) {
+                flowOf(emptyList())
+            } else {
+                combine(
+                    list.map { region ->
+                        combine(regionMaps.streets(region).state, regionMaps.relief(region).state) { streets, relief ->
+                            RegionDownloads(region, streets, relief)
+                        }
+                    },
+                ) { it.toList() }
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = emptyList(),
+        )
 
-    fun downloadOfflineMap() {
-        offlineMap.download()
+    /** Pone al día el índice de regiones. Sin red se queda con el que había. */
+    fun refreshRegions() {
+        viewModelScope.launch { catalog.refresh() }
     }
 
-    fun deleteOfflineMap() {
-        offlineMap.delete()
+    fun downloadStreets(region: MapRegion) {
+        regionMaps.streets(region).download()
     }
 
-    /** El relieve, que se dibuja sobre el mapa de la región. Se baja igual que él. */
-    val reliefMapState: StateFlow<OfflineMapState> = reliefMap.state
-
-    fun downloadReliefMap() {
-        reliefMap.download()
+    fun deleteStreets(region: MapRegion) {
+        regionMaps.streets(region).delete()
     }
 
-    fun deleteReliefMap() {
-        reliefMap.delete()
+    fun downloadRelief(region: MapRegion) {
+        regionMaps.relief(region).download()
+    }
+
+    fun deleteRelief(region: MapRegion) {
+        regionMaps.relief(region).delete()
     }
 
     val mapStylePreference: StateFlow<MapStylePreference> = repository.mapStylePreference()

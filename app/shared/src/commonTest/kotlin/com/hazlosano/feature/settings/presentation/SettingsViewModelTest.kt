@@ -1,7 +1,14 @@
 package com.hazlosano.feature.settings.presentation
 
+import com.hazlosano.data.movement.map.UnavailableOfflineMap
+import com.hazlosano.domain.feature.movement.model.GeoBounds
+import com.hazlosano.domain.feature.movement.model.MapPack
+import com.hazlosano.domain.feature.movement.model.MapRegion
 import com.hazlosano.domain.feature.movement.model.OfflineMapState
+import com.hazlosano.domain.feature.movement.model.RemoteMapFile
 import com.hazlosano.domain.feature.movement.repository.OfflineMapRepository
+import com.hazlosano.domain.feature.movement.repository.OfflineRegionMaps
+import com.hazlosano.domain.feature.movement.repository.RegionCatalogRepository
 import com.hazlosano.domain.settings.AppSettingsRepository
 import com.hazlosano.domain.settings.LanguagePreference
 import com.hazlosano.domain.settings.MapStylePreference
@@ -127,44 +134,58 @@ class SettingsViewModelTest {
         assertEquals(ThemePreference.DARK, viewModel.themePreference.first { it == ThemePreference.DARK })
     }
 
-    // ─────── features/mapa_sin_senal.feature, slice 3 ───────
+    // ─────── features/mapa_sin_senal.feature, slices 3 a 5: las regiones y sus descargas ───────
+
+    private val tezonapa = region("tezonapa-cosolapa", withRelief = true)
+    private val orizaba = region("orizaba-perote-xalapa", withRelief = false)
 
     @Test
-    fun `sin mapa en la plataforma la seccion no tiene nada que ofrecer`() = runTest {
+    fun `sin mapa en la plataforma no hay regiones que ofrecer`() = runTest {
         val viewModel = SettingsViewModel(FakeAppSettingsRepository())
 
-        viewModel.downloadOfflineMap()
-        viewModel.deleteOfflineMap()
+        viewModel.refreshRegions()
 
-        assertEquals(OfflineMapState.Unavailable, viewModel.offlineMapState.value)
+        assertEquals(emptyList(), viewModel.regions.first())
     }
 
     @Test
-    fun `bajar y borrar el mapa sin senal llegan al repositorio y su estado se ve`() = runTest {
-        val offlineMap = FakeOfflineMapRepository()
-        val viewModel = SettingsViewModel(FakeAppSettingsRepository(), offlineMap)
+    fun `cada region del indice sale con el estado de sus dos descargas`() = runTest {
+        val viewModel = SettingsViewModel(FakeAppSettingsRepository(), FakeCatalog(tezonapa, orizaba), FakeRegionMaps())
 
-        viewModel.downloadOfflineMap()
-        assertEquals(OfflineMapState.Ready, viewModel.offlineMapState.value)
-
-        viewModel.deleteOfflineMap()
-        assertEquals(OfflineMapState.Missing, viewModel.offlineMapState.value)
+        assertEquals(
+            listOf(
+                RegionDownloads(tezonapa, OfflineMapState.Missing, OfflineMapState.Missing),
+                RegionDownloads(orizaba, OfflineMapState.Missing, OfflineMapState.Unavailable),
+            ),
+            viewModel.regions.first { it.isNotEmpty() },
+        )
     }
 
-    // ─────── features/mapa_sin_senal.feature, slice 5 ───────
+    @Test
+    fun `bajar y borrar llegan a la descarga de esa region y no a las otras`() = runTest {
+        val viewModel = SettingsViewModel(FakeAppSettingsRepository(), FakeCatalog(tezonapa, orizaba), FakeRegionMaps())
+
+        viewModel.downloadStreets(orizaba)
+        viewModel.downloadRelief(tezonapa)
+        var regions = viewModel.regions.first { it.isNotEmpty() }
+        assertEquals(OfflineMapState.Ready, regions[1].streets)
+        assertEquals(OfflineMapState.Missing, regions[0].streets)
+        assertEquals(OfflineMapState.Ready, regions[0].relief)
+
+        viewModel.deleteStreets(orizaba)
+        viewModel.deleteRelief(tezonapa)
+        regions = viewModel.regions.first { it.isNotEmpty() && it[1].streets == OfflineMapState.Missing }
+        assertEquals(OfflineMapState.Missing, regions[0].relief)
+    }
 
     @Test
-    fun `bajar y borrar el relieve llegan a su repositorio y no tocan el de la region`() = runTest {
-        val offlineMap = FakeOfflineMapRepository()
-        val reliefMap = FakeOfflineMapRepository()
-        val viewModel = SettingsViewModel(FakeAppSettingsRepository(), offlineMap, reliefMap)
+    fun `al pedirlo pone al dia el indice`() = runTest {
+        val catalog = FakeCatalog(tezonapa)
+        val viewModel = SettingsViewModel(FakeAppSettingsRepository(), catalog, FakeRegionMaps())
 
-        viewModel.downloadReliefMap()
-        assertEquals(OfflineMapState.Ready, viewModel.reliefMapState.value)
-        assertEquals(OfflineMapState.Missing, viewModel.offlineMapState.value)
+        viewModel.refreshRegions()
 
-        viewModel.deleteReliefMap()
-        assertEquals(OfflineMapState.Missing, viewModel.reliefMapState.value)
+        assertEquals(1, catalog.refreshes)
     }
 
     @Test
@@ -179,6 +200,20 @@ class SettingsViewModelTest {
     }
 }
 
+private fun region(id: String, withRelief: Boolean): MapRegion {
+    val file = RemoteMapFile("region.pmtiles", "https://example.test/$id.pmtiles", 14_296_342)
+    return MapRegion(id, id, GeoBounds(18.0, -97.0, 19.0, -96.0), MapPack(listOf(file)), if (withRelief) MapPack(listOf(file)) else null)
+}
+
+private class FakeCatalog(vararg regions: MapRegion) : RegionCatalogRepository {
+    override val regions: StateFlow<List<MapRegion>> = MutableStateFlow(regions.toList())
+    var refreshes = 0
+
+    override suspend fun refresh() {
+        refreshes++
+    }
+}
+
 private class FakeOfflineMapRepository : OfflineMapRepository {
     private val mutableState = MutableStateFlow<OfflineMapState>(OfflineMapState.Missing)
     override val state: StateFlow<OfflineMapState> = mutableState.asStateFlow()
@@ -190,4 +225,14 @@ private class FakeOfflineMapRepository : OfflineMapRepository {
     override fun delete() {
         mutableState.value = OfflineMapState.Missing
     }
+}
+
+/** Una descarga por región y paquete, como la de verdad: las dos pantallas ven la misma. */
+private class FakeRegionMaps : OfflineRegionMaps {
+    private val downloads = mutableMapOf<String, OfflineMapRepository>()
+
+    override fun streets(region: MapRegion): OfflineMapRepository = downloads.getOrPut("${region.id}/streets") { FakeOfflineMapRepository() }
+
+    override fun relief(region: MapRegion): OfflineMapRepository =
+        if (region.relief == null) UnavailableOfflineMap else downloads.getOrPut("${region.id}/relief") { FakeOfflineMapRepository() }
 }

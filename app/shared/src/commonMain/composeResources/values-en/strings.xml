@@ -146,14 +146,14 @@
     <string name="settings_language_english">English</string>
     <string name="settings_language_needs_restart">On this device the language comes from the system, so this setting won\'t change what you see.</string>
     <string name="settings_offline_map_title">Offline map</string>
-    <string name="settings_offline_map_description">The region\'s streets and trails, saved on the phone. With them the map shows even without signal.</string>
+    <string name="settings_offline_map_description">Download a region\'s streets and trails and they stay on the phone: with them the map shows even without signal. The map uses the region you are in.</string>
     <string name="settings_offline_map_download">Download (%1$d MB)</string>
     <string name="settings_offline_map_downloading">Downloading: %1$d of %2$d MB</string>
     <string name="settings_offline_map_ready">Saved. The map uses it with or without signal.</string>
     <string name="settings_offline_map_delete">Delete</string>
     <string name="settings_offline_map_failed">Couldn\'t download it. Check your signal and try again.</string>
     <string name="settings_offline_map_retry">Try again</string>
-    <string name="settings_relief_description">Terrain: contour lines every 20 m and hill shading, to see where it climbs. Drawn over the region map.</string>
+    <string name="settings_relief_description">Terrain: contour lines every 20 m and hill shading, to see where it climbs.</string>
     <string name="settings_relief_ready">Saved. Choose «Terrain» below to see it.</string>
     <string name="settings_map_style_title">Map style</string>
     <string name="settings_map_style_streets">Streets</string>

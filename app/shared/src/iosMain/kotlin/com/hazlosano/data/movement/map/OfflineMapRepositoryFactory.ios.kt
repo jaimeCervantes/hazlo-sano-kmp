@@ -1,7 +1,8 @@
 package com.hazlosano.data.movement.map
 
-import com.hazlosano.domain.feature.movement.repository.OfflineMapRepository
+import com.hazlosano.domain.feature.movement.repository.OfflineRegionMaps
+import com.hazlosano.domain.feature.movement.repository.RegionCatalogRepository
 
-actual fun offlineMapRepository(): OfflineMapRepository = UnavailableOfflineMap
+actual fun regionCatalogRepository(): RegionCatalogRepository = NoRegionCatalog
 
-actual fun reliefMapRepository(): OfflineMapRepository = UnavailableOfflineMap
+actual fun offlineRegionMaps(): OfflineRegionMaps = UnavailableRegionMaps
