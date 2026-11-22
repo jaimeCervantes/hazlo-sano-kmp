@@ -513,3 +513,144 @@ los baje solo, y con eso correr la E2E.
 - Probar en el cerro con «Relieve».
 - Slice 4: cualquier zona. Antes, decidir lo del almacenamiento (Cloudflare R2, unos dólares al mes) o
   regiones ya recortadas en *releases*.
+
+## 2026-11-21 — El relieve publicado, la E2E en verde, y el estilo se pedía dos veces
+
+**Objective.** Publicar el relieve con el visto bueno del usuario y correr la E2E del slice 5.
+
+**Lo publicado.** Release `relieve-region-20261121` en `HazloSano-MapStyles`, con `relieve.pmtiles`
+(21 797 239 bytes, sha256 `f4ca5628…7dbc85`) y `curvas.pmtiles` (3 111 608 bytes, sha256
+`3e07fc75…f0dd3e`), con la atribución de Mapterhorn y Copernicus en las notas. Se subió con la API de
+GitHub y la llave del administrador de credenciales de git, sin imprimirla. Los enlaces públicos
+responden sin cuenta con el tamaño exacto. Para quitarla: borrar la release y su etiqueta.
+
+**Validation results.**
+- `OfflineMapTest`: **5 de 5 en verde**. La del relieve bajó los dos mapas de las releases públicas (el
+  relieve en 14 s), eligió «Relieve» y, sin red, cargó el estilo de relieve con 81 capas.
+- En el registro, al abrir el tracker **se pedía el estilo dos veces seguidas** (y en una prueba, otra
+  vez el de la región ya cargado, que lo recarga). Antes del slice 5 era una vez. El efecto que empieza
+  el mapa volvía a correr sin que cambiara lo elegido. Arreglo: se recuerda con qué se empezó y sólo
+  se vuelve a empezar si cambia. Se añadió al registro, en depuración, «se crea la vista del mapa»:
+  con él se vio que la vista se crea una vez, así que era el efecto y no otra vista. Segunda corrida:
+  **5 de 5 y una petición por mapa**. En el teléfono, igual.
+
+**Files touched.** `MovementMap.android.kt`.
+
+**Key commands.**
+```
+bash publish.sh   (fuera del repositorio: crea la release y sube los dos archivos)
+.\gradlew.bat :app:e2e:pixel6Api35DebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=com.hazlosano.e2e.OfflineMapTest" --rerun
+```
+
+**Recap.** El relieve está publicado y el app lo baja solo; la E2E de los slices 1 a 3 y 5 está en
+verde, y el mapa ya no pide su estilo dos veces.
+
+**Próximos pasos (opciones).** Slice 4 con regiones ya recortadas, como eligió el usuario.
+
+## 2026-11-21 — Slice 4: elegir entre regiones ya recortadas
+
+**Objective.** Que se pueda bajar más de una región, cada una con sus calles y su relieve, y que el
+mapa use la región donde se está. El usuario eligió las regiones ya recortadas y publicadas en
+*releases* (gratis) en vez de un almacenamiento propio, y pidió como primera región nueva «Orizaba,
+Perote y Xalapa», que incluya la ruta de los 500 escalones del cerro del Borrego. Su región sale en el
+índice como «Tezonapa y Cosolapa», el nombre que eligió.
+
+**Lo publicado (con visto bueno del usuario).**
+- Release `orizaba-perote-xalapa-20261121`: `region.pmtiles` (19 183 264 bytes, sha256 `222e5940…5d66d42`,
+  Protomaps del 2026-11-21 hasta el zoom 15), `relieve.pmtiles` (24 639 572, `295984b5…e0464bd`) y
+  `curvas.pmtiles` (3 275 675, `ff02f46a…2d433a29`). Caja: oeste -97.575, sur 18.75, este -96.625,
+  norte 19.65. Altura de 109 a 5588 m (la cima del Pico de Orizaba sale más baja por el suavizado).
+- `regiones.json` en la rama principal de `HazloSano-MapStyles` (commit `882954de`), idéntico a la
+  copia del app.
+- Para quitarlos: borrar la release y su etiqueta, y el archivo del repositorio. Un app que ya los
+  bajó los sigue usando.
+
+**Decisions + rationale.**
+- **Índice publicado y copia en el app**: sumar regiones sin otra versión del app, y Ajustes nunca
+  vacío sin red. Se pone al día al abrir Ajustes.
+- **Validar cada región del índice**: el id es la carpeta donde se escribe (sólo minúsculas, números
+  y guiones), enlaces https, tamaños positivos, cajas derechas. Una que no cuadra se salta.
+- **Nombres de archivo fijos por región** (`maps/<id>/region.pmtiles`, `relieve.pmtiles`,
+  `curvas.pmtiles`): el índice sólo da enlaces y tamaños, no nombres.
+- **Los archivos sueltos de antes se mudan** a la carpeta de la primera región al abrir el app.
+- **Qué región usa el mapa** (`regionFor` en `core`, `chooseMap` en común): la primera bajada que
+  contiene el punto que se mira; fuera de todas, el de internet. El punto es la ubicación en el
+  tracker y el centro del recorrido en el detalle de una salida; sin ubicación, la primera bajada. Si
+  al llegar la ubicación cambia la región, el mapa vuelve a empezar con la que toca.
+- **`OfflineMapsSection.kt`**: la sección de Ajustes salió de `SettingsScreen.kt`, que pasaba de 400
+  líneas. Una tarjeta por región.
+- **E2E**: Ajustes tiene ahora una tarjeta por región, así que la prueba busca el botón dentro de la
+  tarjeta por el nombre. Y el emulador trae de fábrica una ubicación en California, fuera de toda
+  región: las pruebas de los slices 3 y 5 ponen el GPS en Tezonapa con un proveedor de prueba
+  (`cmd location providers`), y la nueva del slice 4 lo pone en la Ciudad de México.
+
+**Files touched.**
+- `core`: `MapRegion.kt` y `RegionMaps.kt` (nuevos); prueba `MapRegionTest`.
+- `app/shared` común: `RegionCatalog.kt` y `MapChoice.kt` (nuevos), `OfflineMapRepositoryFactory.kt`
+  (índice y descargas por región), `MapBackgroundState.kt` (sin `firstMapStyle`), `MapConstants.kt`
+  (el enlace del índice en vez del mapa único), `SettingsViewModel.kt`, `SettingsViewModelFactory.kt`,
+  `SettingsScreen.kt`, `OfflineMapsSection.kt` (nuevo), `strings.xml` (español e inglés).
+- `app/shared` Android: `FileRegionCatalogRepository.kt` y `FileOfflineRegionMaps.kt` (nuevos),
+  `FileOfflineMapRepository.kt` (sin el constructor de un archivo), las fábricas de cada plataforma,
+  `MovementMap.android.kt`, `assets/map/regiones.json` (nuevo).
+- Pruebas nuevas: `RegionCatalogTest`, `MapChoiceTest`, `FileRegionCatalogRepositoryTest`,
+  `FileOfflineRegionMapsTest`, `BundledRegionCatalogTest`; rehechas: `SettingsViewModelTest`,
+  `SettingsScreenTest`, `OfflineMapRepositoryFactoryTest`. E2E: `OfflineMapTest`, `HazloSanoApp.kt`.
+- Docs: roadmap (slice 4), `features/mapa_sin_senal.feature`.
+
+**Key commands.**
+```
+pmtiles extract https://build.protomaps.com/20261121.pmtiles region.pmtiles --bbox=-97.575,18.75,-96.625,19.65 --maxzoom=15
+pmtiles extract https://download.mapterhorn.com/planet.pmtiles relieve.pmtiles --bbox=-97.575,18.75,-96.625,19.65
+python -I tools/map-data/contour_tiles.py relieve.pmtiles curvas.mbtiles
+pmtiles convert curvas.mbtiles curvas.pmtiles
+bash publish.sh; bash publish-catalog.sh   (fuera del repositorio)
+.\gradlew.bat :core:jvmTest --tests "*MapRegionTest"
+.\gradlew.bat :app:shared:jvmTest --tests "*RegionCatalogTest" --tests "*MapChoiceTest" --tests "*MapBackgroundStateTest" --tests "*SettingsScreenTest" --tests "*SettingsViewModelTest" --tests "*AppearanceTest"
+.\gradlew.bat :app:shared:testAndroidHostTest --tests "*FileOfflineMapRepositoryTest" --tests "*FileRegionCatalogRepositoryTest" --tests "*FileOfflineRegionMapsTest" --tests "*BundledRegionCatalogTest" --tests "*OfflineMapRepositoryFactoryTest" --tests "*ReliefStyleTest" --tests "*RegionStyleTest"
+.\gradlew.bat :app:androidApp:compileDebugKotlin :app:e2e:compileDebugKotlin
+.\gradlew.bat changeCoverage
+.\gradlew.bat :core:check
+.\gradlew.bat :app:shared:check
+.\gradlew.bat :app:androidApp:assembleDebug
+```
+
+**Validation results.**
+- Pruebas nuevas en verde: 6 de `core`, 6 del índice, 5 de la elección del mapa, 5 de la copia del
+  índice, 7 de las descargas por región, 4 del índice que trae el app, 3 de la fábrica; 11 del
+  ViewModel y 20 de pantalla de Ajustes.
+- `changeCoverage` contra `main`: **90.1 %** (347 de 385). Sin cubrir, sobre todo el mapa de Android,
+  que sólo cubre la E2E.
+- `:core:check` falló una vez: la cobertura de `core` bajó a 96.7 %, debajo de su mínimo de 97, porque
+  nadie construía `MapRegion` en las pruebas de `core`. Con una prueba más: 97.2 %, en verde.
+  `:app:shared:check` en verde, 71.9 % (el mínimo sigue en 71).
+- **En el teléfono** (base respaldada antes en `C:\Users\HP\HazloSano-respaldos\2026-11-21-antes-de-regiones\`):
+  - los tres archivos sueltos pasaron solos a `maps/tezonapa-cosolapa/`, sin bajarse otra vez;
+  - el tracker pide el relieve de esa región, con 81 capas;
+  - Ajustes enseña las dos regiones y el estilo;
+  - Orizaba bajó de la release nueva: calles en 4 s y relieve en 6 s, con sus tamaños exactos;
+  - el índice publicado se leyó sin avisos.
+- Las calles de Orizaba (Protomaps del 2026-11-21) traen las mismas capas que las de Tezonapa y que
+  pide el estilo.
+- **La E2E con regiones no terminó**: Claude Code la detuvo por falta de memoria en la computadora.
+  No se relanzó.
+
+**Deviations.** El arreglo del estilo pedido dos veces quedó en el mismo commit del slice 4: los dos
+tocan el mismo bloque de `MovementMap.android.kt`.
+
+**Follow-ups.**
+- Correr `OfflineMapTest` (6 pruebas) con memoria libre. Ahí se ve también si el GPS de prueba de
+  `cmd location` le llega a Play Services; si no, las pruebas de los slices 3 y 5 pedirán el de
+  internet y fallarán.
+- Ver en el mapa la región de Orizaba estando ahí (o con una salida de ahí).
+- Más regiones: el usuario elige cuáles; cada una es una release y una línea en el índice.
+- Elegir el estilo desde el mapa, sin ir a Ajustes.
+
+**Recap.** El mapa sin señal ya no es de una sola zona: Ajustes ofrece las regiones del índice
+publicado, cada una con sus calles y su relieve, y el mapa usa la región donde se está, o el de
+internet lejos de todas. Hay dos regiones publicadas, y lo que el usuario ya tenía siguió sirviendo
+sin bajarlo otra vez.
+
+**Próximos pasos (opciones).**
+- **Pendiente del usuario:** liberar memoria y pedir que corra la E2E, y decidir qué regiones siguen.
+- Probar en el cerro.

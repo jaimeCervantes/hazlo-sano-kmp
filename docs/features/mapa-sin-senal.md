@@ -148,15 +148,58 @@ Recomendación: **11.13 para este slice**, el salto más corto que trae PMTiles.
 `android-sdk-opengl` cuando el slice 5 necesite el relieve: Vulkan en un teléfono económico es un
 riesgo que no hace falta correr para leer un archivo.
 
-### Slice 4 — cualquier zona, en cualquier país
+### Slice 4 — elegir entre regiones ya recortadas
 
-Que quien use el app en otro estado o país baje su propia zona: el área de una ruta más un margen, o
-lo que se ve en el mapa. Como MapLibre no descarga pedazos de un PMTiles, el app tendría que armar su
-propio archivo pidiendo sólo los pedazos de la zona a un mapa del mundo en un servidor propio
-(Cloudflare R2 o parecido), o elegir entre regiones ya recortadas.
+Que quien use el app en otro estado o país baje su zona. Había dos caminos: que el app arme su propio
+archivo pidiendo los pedazos de cualquier zona a un mapa del mundo en un servidor propio (Cloudflare
+R2 o parecido, unos dólares al mes), o **elegir entre regiones ya recortadas y publicadas gratis como
+*releases*. El usuario eligió las regiones ya recortadas** (2026-11-21).
 
-Antes de empezar:
-- **Decisión del usuario:** abrir la cuenta del almacenamiento. Cuesta unos pocos dólares al mes.
+**Decisiones.**
+- **Un índice publicado**, `regiones.json` en la rama principal de `HazloSano-MapStyles` (junto a los
+  estilos de internet): de cada región su id, su nombre, su caja y los enlaces y tamaños de sus calles
+  y, si las tiene, de su relieve (altura y curvas). Sumar una región es publicarla y añadirla al índice,
+  sin otra versión del app.
+- **El app trae una copia del índice** (`assets/map/regiones.json`) y guarda la última que bajó: Ajustes
+  nunca sale vacío, ni la primera vez sin red. El índice se pone al día al abrir Ajustes; sin red, o si
+  llega mal, se queda el que había.
+- **Una región que no cuadra se salta**: el id decide la carpeta donde se escribe en el teléfono y el
+  índice viene de internet, así que sólo se aceptan minúsculas, números y guiones, enlaces https,
+  tamaños positivos y cajas derechas.
+- **Cada región en su carpeta**, `maps/<id>/`, con nombres fijos (`region.pmtiles`, `relieve.pmtiles`,
+  `curvas.pmtiles`). Los archivos sueltos de antes del índice se mudan a la carpeta de la primera
+  región, la que eran: no se vuelve a bajar nada.
+- **El mapa usa la región donde se está**: la primera bajada (en el orden del índice) cuya caja
+  contiene el punto que se mira (la ubicación en el tracker, el centro del recorrido en el detalle de
+  una salida). **Fuera de todas, el de internet**, que sí tiene calles: antes, con la región bajada, el
+  mapa salía de ella en cualquier lado, sin calles. Sin ubicación todavía, la primera bajada.
+- **Ajustes:** una tarjeta por región, con su nombre, sus calles y, ya bajadas ellas, su relieve. El
+  estilo «Relieve» se elige si alguna tiene su relieve bajado; cada región lo dibuja si tiene el suyo.
+- **Publicadas** (con visto bueno del usuario):
+  - «Tezonapa y Cosolapa»: las de los slices 3 y 5.
+  - «Orizaba, Perote y Xalapa», release `orizaba-perote-xalapa-20261121`: la caja oeste -97.575, sur
+    18.75, este -96.625, norte 19.65, que cubre Orizaba (sus 500 escalones y el cerro del Borrego), el
+    Pico de Orizaba, el Cofre de Perote, Perote y Xalapa. Calles 19 183 264 bytes (Protomaps del
+    2026-11-21), altura 24 639 572 y curvas 3 275 675.
+
+**Cómo se suma una región** (fuera del repositorio, con el CLI `pmtiles`):
+```
+pmtiles extract https://build.protomaps.com/<fecha>.pmtiles region.pmtiles --bbox=<oeste,sur,este,norte> --maxzoom=15
+pmtiles extract https://download.mapterhorn.com/planet.pmtiles relieve.pmtiles --bbox=<oeste,sur,este,norte>
+python -I tools/map-data/contour_tiles.py relieve.pmtiles curvas.mbtiles
+pmtiles convert curvas.mbtiles curvas.pmtiles
+```
+Se publican los tres en una *release* de `HazloSano-MapStyles`, y la región se añade a `regiones.json`
+del repositorio y a la copia del app (`BundledRegionCatalogTest` comprueba que la copia trae lo
+publicado).
+
+**Criterios de aceptación.**
+- Ajustes enseña las regiones del índice, cada una con su nombre, lo que pesa y su avance, y deja
+  bajar y borrar cada una por separado.
+- Sin red y recién instalado, Ajustes enseña las regiones que trae el app.
+- El mapa usa la región donde se está; lejos de las bajadas, el de internet.
+- Lo que ya estaba bajado antes del índice sigue funcionando sin volver a bajarlo.
+- Prueba E2E: con la región bajada pero lejos de ella, el mapa pasa al de internet.
 
 ### Slice 5 — elegir el estilo del mapa: calles o relieve
 
@@ -183,7 +226,7 @@ hechas.
   vuelta se descartan.
 - **Dónde se publica:** release `relieve-region-20261121` de `HazloSano-MapStyles`, con
   `relieve.pmtiles` (21 797 239 bytes, la altura) y `curvas.pmtiles` (3 111 608 bytes). URL y tamaño
-  de cada uno van juntos en `MapConstants`. Publicarla espera el visto bueno del usuario.
+  de cada uno van juntos (desde el slice 4, en el índice de regiones).
 - **Dos archivos, una sola descarga:** la altura es imagen y las curvas son vectores, y un PMTiles
   guarda un solo tipo. `FileOfflineMapRepository` baja una lista de archivos; cuenta como guardado con
   todos, y al reintentar baja sólo los que faltan.
@@ -219,6 +262,10 @@ La misma caja que el mapa de la región: `pmtiles show region.pmtiles` la da en 
 **Lo que este slice no resuelve.** El relieve es sólo de la región publicada; el de otras zonas es
 parte del slice 4, que tendrá que recortar también la altura y calcular las curvas de cada zona.
 Elegir el estilo desde el mapa mismo, sin ir a Ajustes, queda para después.
+
+**Publicado** (2026-11-21, con visto bueno del usuario): release `relieve-region-20261121`, con los dos
+archivos con los tamaños y sha256 de arriba; los enlaces públicos responden sin cuenta. Para quitarla:
+borrar la release y su etiqueta.
 
 ## Fuera de alcance
 

@@ -196,14 +196,68 @@ Feature: El mapa sirve donde no hay señal
     And no hay aviso de sin señal
     And MapLibre no se queja del archivo ni de las fuentes
 
-  # ─────── Slice 4 — cualquier zona, en cualquier país (futuro) ───────
+  # ─────── Slice 4 — elegir entre regiones ya recortadas ───────
 
-  @slice-4 @future
-  Scenario: Descargar el área de una ruta en otro estado
-    Given la ruta "Subida al cerro" importada y con señal
-    When toco "Descargar mapa" en su detalle
-    Then se descarga el área de la ruta más 2 km alrededor
-    And sin señal el mapa de esa zona se ve con calles
+  Note: el índice `regiones.json` de `HazloSano-MapStyles` dice qué regiones hay: hoy "Tezonapa y
+  Cosolapa" (calles 14 MB, relieve 24 MB) y "Orizaba, Perote y Xalapa" (calles 19 MB, relieve 27 MB).
+  El app trae una copia y guarda la última que bajó. Cada región se guarda en `maps/<id>/`.
+
+  @slice-4
+  Scenario Outline: Qué regiones enseña Ajustes
+    Given <situación>
+    Then la sección "Mapa sin señal" enseña <regiones>
+
+    Examples:
+      | situación                                          | regiones                                                     |
+      | recién instalado y sin red                         | las dos que trae el app, cada una con su "Descargar (… MB)"  |
+      | con red, y el índice publicado tiene una más       | también la nueva, sin otra versión del app                   |
+      | con red, pero llega una página del wifi del hotel  | las que ya tenía                                             |
+      | una plataforma sin mapa                            | nada: la sección no sale                                     |
+
+  @slice-4
+  Scenario Outline: Una región del índice que no cuadra se salta
+    Given el índice publicado con una región que tiene <problema>
+    Then esa región no sale y las demás sí
+
+    Examples:
+      | problema                                | reason                                              |
+      | el id "../datos"                        | el id decide la carpeta donde se escribe            |
+      | un enlace "http://"                     | sólo se baja por https                              |
+      | un tamaño de 0 bytes                    | el tamaño es lo que comprueba que llegó entero      |
+      | la caja con el oeste más al este        | no se podría saber qué cubre                        |
+
+  @slice-4
+  Scenario: Cada región se baja y se borra por separado
+    Given las dos regiones sin bajar
+    When bajo "Orizaba, Perote y Xalapa"
+    Then queda guardada en `maps/orizaba-perote-xalapa/` y "Tezonapa y Cosolapa" sigue sin bajar
+
+  @slice-4
+  Scenario: Lo bajado antes del índice no se vuelve a bajar
+    Given en el teléfono `maps/region.pmtiles`, `maps/relieve.pmtiles` y `maps/curvas.pmtiles` de antes
+    When se abre el app con el índice
+    Then pasan a `maps/tezonapa-cosolapa/` y la región sale guardada, con su relieve
+
+  @slice-4
+  Scenario Outline: Qué región usa el mapa según dónde se está
+    Given bajadas "Tezonapa y Cosolapa" y "Orizaba, Perote y Xalapa", en ese orden
+    When el mapa mira <lugar>
+    Then usa <mapa>
+
+    Examples:
+      | lugar                           | mapa                         | reason                               |
+      | Tezonapa (18.61, -96.69)        | el de Tezonapa y Cosolapa    |                                      |
+      | Xalapa (19.54, -96.91)          | el de Orizaba, Perote y Xalapa |                                    |
+      | Orizaba (18.85, -97.10)         | el de Tezonapa y Cosolapa    | las dos la cubren: gana la primera   |
+      | la Ciudad de México (19.43, -99.13) | el de internet           | ahí ninguna tiene calles             |
+      | nada todavía: sin GPS           | el de Tezonapa y Cosolapa    | la primera bajada                    |
+
+  @slice-4 @androidTest
+  Scenario: Con la región bajada pero lejos de ella, el mapa usa el de internet
+    # Sólo en el emulador: hace falta MapLibre de verdad y poner el GPS en otro lado.
+    Given el GPS en la Ciudad de México y "Tezonapa y Cosolapa" bajada
+    When abro el tracker con red
+    Then lo último que pide el mapa es el de internet, y carga
 
   # ─────── Slice 5 — elegir el estilo del mapa: calles o relieve ───────
 
